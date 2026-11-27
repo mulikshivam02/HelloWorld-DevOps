@@ -6,8 +6,8 @@ const jwt = require("jsonwebtoken")
 
 const User = require("../../models/User")
 const OTP = require("../../models/OTP")
-const { api, bearer, tokenFor, sentMails } = require("../helpers")
-const { PASSWORD, createStudent, createInstructor, createOtp } = require("../factories")
+const { api, bearer, tokenFor, legacyTokenFor, sentMails } = require("../helpers")
+const { PASSWORD, createUser, createStudent, createInstructor, createOtp } = require("../factories")
 
 describe("POST /api/v1/auth/login", () => {
   it("400 when email or password is missing", async () => {
@@ -54,13 +54,16 @@ describe("POST /api/v1/auth/login", () => {
     expect(cookie).toMatch(/HttpOnly/)
   })
 
-  it("BUG §1.4: the JWT carries no role/accountType (it signs the non-existent user.role)", async () => {
+  it("signs a 24h JWT with { email, id, accountType } (§1.4)", async () => {
     const user = await createInstructor()
     const res = await api().post("/api/v1/auth/login").send({ email: user.email, password: PASSWORD })
     const payload = jwt.verify(res.body.token, process.env.JWT_SECRET)
-    expect(payload).toMatchObject({ email: user.email, id: String(user._id) })
-    expect(payload.role).toBeUndefined()
-    expect(payload.accountType).toBeUndefined()
+    expect(payload).toMatchObject({
+      email: user.email,
+      id: String(user._id),
+      accountType: "Instructor",
+    })
+    expect(payload.exp - payload.iat).toBe(24 * 60 * 60)
   })
 })
 
@@ -329,38 +332,57 @@ describe("auth middleware (via GET /api/v1/profile/getUserDetails)", () => {
     expect(res.body).toEqual({ success: false, message: "token is invalid" })
   })
 
-  it("BUG: 401 with a generic message when no token is sent (the header lookup throws)", async () => {
+  it("401 'Token Missing' when no token is sent", async () => {
     const res = await api().get(url)
     expect(res.status).toBe(401)
-    expect(res.body).toEqual({
-      success: false,
-      message: "Something Went Wrong While Validating the Token",
-    })
+    expect(res.body).toEqual({ success: false, message: "Token Missing" })
+  })
+
+  it("accepts a token issued before accountType was added (routes that only need login)", async () => {
+    const user = await createStudent()
+    const res = await api().get(url).set("Authorization", `Bearer ${legacyTokenFor(user)}`)
+    expect(res.status).toBe(200)
   })
 })
 
 describe("role middleware (isStudent / isInstructor / isAdmin)", () => {
-  it("401 when the account type does not match", async () => {
-    const student = await createStudent()
-    const res = await api().get("/api/v1/course/getInstructorCourses").set(bearer(student))
+  it.each([
+    ["Student", "/api/v1/course/getInstructorCourses", "This is a Protected Route for Instructor"],
+    ["Instructor", "/api/v1/course/createRating", "This is a Protected Route for Students"],
+    ["Instructor", "/api/v1/course/createCategory", "This is a Protected Route for Admin"],
+  ])("401 when a %s calls %s", async (accountType, url, message) => {
+    const user = await createUser({ accountType })
+    const req = url.endsWith("getInstructorCourses") ? api().get(url) : api().post(url)
+    const res = await req.set(bearer(user))
+    expect(res.status).toBe(401)
+    expect(res.body).toEqual({ success: false, message })
+  })
+
+  it("reads the role from the token, not the database (§1.4)", async () => {
+    const user = await createStudent()
+    const headers = bearer(user)
+    // A role change in the database takes effect at the next login, not mid-session.
+    await User.updateOne({ _id: user._id }, { accountType: "Instructor" })
+    const res = await api().get("/api/v1/course/getInstructorCourses").set(headers)
     expect(res.status).toBe(401)
     expect(res.body).toEqual({ success: false, message: "This is a Protected Route for Instructor" })
   })
 
-  it("BUG §1.4: the role is looked up in the database on every request, not read from the token", async () => {
-    const user = await createStudent()
-    const headers = bearer(user)
-    await User.updateOne({ _id: user._id }, { accountType: "Instructor" })
+  it("does no database lookup, so a deleted user's unexpired token still passes the role check", async () => {
+    const instructor = await createInstructor()
+    const headers = bearer(instructor)
+    await User.deleteOne({ _id: instructor._id })
     const res = await api().get("/api/v1/course/getInstructorCourses").set(headers)
     expect(res.status).toBe(200)
+    expect(res.body).toEqual({ success: true, data: [] })
   })
 
-  it("500 when the token's user no longer exists", async () => {
-    const user = await createStudent()
-    const headers = bearer(user)
-    await User.deleteOne({ _id: user._id })
-    const res = await api().get("/api/v1/course/getInstructorCourses").set(headers)
-    expect(res.status).toBe(500)
-    expect(res.body).toEqual({ success: false, message: "User Role Can't be Verified" })
+  it("401 'Session expired' for a token without accountType (issued before this change)", async () => {
+    const instructor = await createInstructor()
+    const res = await api()
+      .get("/api/v1/course/getInstructorCourses")
+      .set("Authorization", `Bearer ${legacyTokenFor(instructor)}`)
+    expect(res.status).toBe(401)
+    expect(res.body).toEqual({ success: false, message: "Session expired, please log in again" })
   })
 })
