@@ -391,12 +391,18 @@ exports.getFullCourseDetails = async (req, res) => {
       })
     }
 
-    // if (courseDetails.status === "Draft") {
-    //   return res.status(403).json({
-    //     success: false,
-    //     message: `Accessing a draft course is forbidden`,
-    //   });
-    // }
+    // Full content (video URLs) only for enrolled students and the course's instructor
+    // (the instructor's edit page loads the course through this endpoint).
+    const isInstructor = String(courseDetails.instructor?._id) === String(userId)
+    const isEnrolled = courseDetails.studentsEnroled.some(
+      (studentId) => String(studentId) === String(userId)
+    )
+    if (!isInstructor && !isEnrolled) {
+      return res.status(403).json({
+        success: false,
+        message: "You are not enrolled in this course",
+      })
+    }
 
     let totalDurationInSeconds = 0
     courseDetails.courseContent.forEach((content) => {

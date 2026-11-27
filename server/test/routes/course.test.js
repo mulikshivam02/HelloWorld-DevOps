@@ -294,16 +294,35 @@ describe("POST /api/v1/course/getFullCourseDetails", () => {
     expect(res.body.data.courseDetails.courseContent[0].subSection[0].videoUrl).toEqual(expect.any(String))
   })
 
-  it("BUG §1.2: any logged-in user gets every video URL, enrolled or not", async () => {
+  it("200 for the course's instructor (used by the edit page)", async () => {
+    const { course, instructor } = await createCourse({ lectures: [[60]] })
+    const res = await api()
+      .post("/api/v1/course/getFullCourseDetails")
+      .set(bearer(instructor))
+      .send({ courseId: String(course._id) })
+    expect(res.status).toBe(200)
+    expect(res.body.data.completedVideos).toEqual([])
+    expect(res.body.data.courseDetails.courseContent[0].subSection[0].videoUrl).toEqual(expect.any(String))
+  })
+
+  it("403 for a student who is not enrolled (§1.2)", async () => {
     const { course } = await createCourse({ lectures: [[60]] })
     const outsider = await createStudent()
     const res = await api()
       .post("/api/v1/course/getFullCourseDetails")
       .set(bearer(outsider))
       .send({ courseId: String(course._id) })
-    expect(res.status).toBe(200)
-    expect(res.body.data.completedVideos).toEqual([])
-    expect(res.body.data.courseDetails.courseContent[0].subSection[0].videoUrl).toEqual(expect.any(String))
+    expect(res.status).toBe(403)
+    expect(res.body).toEqual({ success: false, message: "You are not enrolled in this course" })
+  })
+
+  it("403 for another instructor", async () => {
+    const { course } = await createCourse({ lectures: [[60]] })
+    const res = await api()
+      .post("/api/v1/course/getFullCourseDetails")
+      .set(bearer(await createInstructor()))
+      .send({ courseId: String(course._id) })
+    expect(res.status).toBe(403)
   })
 
   it("400 for an unknown course", async () => {
