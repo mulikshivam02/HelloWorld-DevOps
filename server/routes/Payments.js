@@ -1,6 +1,7 @@
 // Import the required modules
 const express = require("express")
 const router = express.Router()
+const wrap = require("../utils/asyncHandler")
 const {
   capturePayment,
   // verifySignature,
@@ -8,13 +9,13 @@ const {
   sendPaymentSuccessEmail,
 } = require("../controllers/payments")
 const { auth, isInstructor, isStudent, isAdmin } = require("../middleware/auth")
-router.post("/capturePayment", auth, isStudent, capturePayment)
-router.post("/verifyPayment", auth, isStudent, verifyPayment)
+router.post("/capturePayment", auth, isStudent, wrap(capturePayment))
+router.post("/verifyPayment", auth, isStudent, wrap(verifyPayment))
 router.post(
   "/sendPaymentSuccessEmail",
   auth,
   isStudent,
-  sendPaymentSuccessEmail
+  wrap(sendPaymentSuccessEmail)
 )
 // router.post("/verifySignature", verifySignature)
 

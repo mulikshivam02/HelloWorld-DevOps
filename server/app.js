@@ -60,6 +60,24 @@ function createApp() {
 		})
 	})
 
+	// Last-resort error handler: an error thrown in a route (see utils/asyncHandler) or
+	// by a body parser becomes a JSON response instead of crashing the process.
+	// eslint-disable-next-line no-unused-vars
+	app.use((err, req, res, next) => {
+		const status = err.status || err.statusCode || 500
+		if (status >= 500) {
+			console.error("Unhandled error:", err)
+		}
+		if (res.headersSent) {
+			// Too late for a JSON reply; let Express close the connection.
+			return next(err)
+		}
+		return res.status(status).json({
+			success: false,
+			message: status < 500 && err.expose ? err.message : "Internal server error",
+		})
+	})
+
 	return app
 }
 
