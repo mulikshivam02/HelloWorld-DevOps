@@ -141,19 +141,26 @@ describe("POST /api/v1/auth/signup", () => {
     expect(res.body.user).not.toHaveProperty("password")
   })
 
-  it("BUG: anyone can sign up as Admin", async () => {
+  it("200 for an Instructor account", async () => {
     await createOtp({ email: "ada@example.test", otp: "123456" })
-    const res = await api().post("/api/v1/auth/signup").send(body({ accountType: "Admin" }))
+    const res = await api().post("/api/v1/auth/signup").send(body({ accountType: "Instructor" }))
     expect(res.status).toBe(200)
-    expect(res.body.user.accountType).toBe("Admin")
+    expect(res.body.user.accountType).toBe("Instructor")
   })
 
-  it("500 when accountType is missing (schema validation)", async () => {
-    await createOtp({ email: "ada@example.test", otp: "123456" })
-    const res = await api().post("/api/v1/auth/signup").send(body({ accountType: undefined }))
-    expect(res.status).toBe(500)
-    expect(res.body).toEqual({ success: false, message: "User cannot be registered. Please try again." })
-  })
+  it.each([["Admin"], [undefined], ["Superuser"]])(
+    "400 for accountType %s (only Student or Instructor)",
+    async (accountType) => {
+      await createOtp({ email: "ada@example.test", otp: "123456" })
+      const res = await api().post("/api/v1/auth/signup").send(body({ accountType }))
+      expect(res.status).toBe(400)
+      expect(res.body).toEqual({
+        success: false,
+        message: "Account type must be Student or Instructor",
+      })
+      expect(await User.countDocuments({ email: "ada@example.test" })).toBe(0)
+    }
+  )
 })
 
 describe("POST /api/v1/auth/sendotp", () => {

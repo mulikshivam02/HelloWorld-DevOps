@@ -7,6 +7,8 @@ const mailSender = require("../utils/mailSender")
 const { passwordUpdated } = require("../mail/templates/passwordUpdate")
 const Profile = require("../models/Profile")
 
+const SIGNUP_ACCOUNT_TYPES = ["Student", "Instructor"]
+
 // Signup Controller for Registering USers
 
 exports.signup = async (req, res) => {
@@ -42,6 +44,14 @@ exports.signup = async (req, res) => {
         success: false,
         message:
           "Password and Confirm Password do not match. Please try again.",
+      })
+    }
+
+    // Self-service signup creates only Student or Instructor accounts, never Admin
+    if (!SIGNUP_ACCOUNT_TYPES.includes(accountType)) {
+      return res.status(400).json({
+        success: false,
+        message: "Account type must be Student or Instructor",
       })
     }
 
