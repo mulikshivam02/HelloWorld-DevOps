@@ -3,6 +3,7 @@
 // Phase 0 fix changes on purpose (see MICROSERVICES_PLAN.md §1).
 const bcrypt = require("bcrypt")
 const jwt = require("jsonwebtoken")
+const otpGenerator = require("otp-generator")
 
 const User = require("../../models/User")
 const OTP = require("../../models/OTP")
@@ -177,10 +178,23 @@ describe("POST /api/v1/auth/sendotp", () => {
     expect(mails[0].html).toContain(stored.otp)
   })
 
-  it("BUG: the OTP is returned in the response body", async () => {
+  it("does not return the OTP in the response (it only goes to the inbox)", async () => {
     const res = await api().post("/api/v1/auth/sendotp").send({ email: "new@example.test" })
-    const stored = await OTP.findOne({ email: "new@example.test" })
-    expect(res.body.otp).toBe(stored.otp)
+    expect(res.body).toEqual({ success: true, message: "OTP Sent Successfully" })
+  })
+
+  it("generates a new OTP when the first one collides with a pending OTP", async () => {
+    await createOtp({ email: "someone@example.test", otp: "111111" })
+    const generate = jest
+      .spyOn(otpGenerator, "generate")
+      .mockReturnValueOnce("111111")
+      .mockReturnValueOnce("222222")
+
+    const res = await api().post("/api/v1/auth/sendotp").send({ email: "new@example.test" })
+
+    expect(res.status).toBe(200)
+    expect(generate).toHaveBeenCalledTimes(2)
+    expect((await OTP.findOne({ email: "new@example.test" })).otp).toBe("222222")
   })
 })
 
