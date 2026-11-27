@@ -1,5 +1,5 @@
 # ---- HelloWorld Backend (Node/Express) ----
-FROM node:18-alpine AS base
+FROM node:24-alpine AS base
 
 # Add a non-root user's home for temp file uploads (express-fileupload writes to /tmp)
 WORKDIR /app
