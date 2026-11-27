@@ -269,11 +269,26 @@ describe("POST /api/v1/auth/reset-password-token", () => {
     expect(mails[0].html).toContain(`/update-password/${stored.token}`)
   })
 
-  it("BUG: the reset link points at a hardcoded vercel.app domain", async () => {
+  it("builds the reset link from CLIENT_URL (not a third-party domain)", async () => {
     const user = await createStudent()
     await api().post("/api/v1/auth/reset-password-token").send({ email: user.email })
     const [mail] = await sentMails()
-    expect(mail.html).toContain("https://HelloWorld-edtech-project.vercel.app/update-password/")
+    const { token } = await User.findById(user._id)
+    expect(mail.html).toContain(`http://helloworld.test/update-password/${token}`)
+    expect(mail.html).not.toContain("vercel.app")
+  })
+
+  it("uses the first origin when CLIENT_URL is a list", async () => {
+    const previous = process.env.CLIENT_URL
+    process.env.CLIENT_URL = "http://helloworld.local/, http://localhost:3000"
+    try {
+      const user = await createStudent()
+      await api().post("/api/v1/auth/reset-password-token").send({ email: user.email })
+      const [mail] = await sentMails()
+      expect(mail.html).toContain("http://helloworld.local/update-password/")
+    } finally {
+      process.env.CLIENT_URL = previous
+    }
   })
 })
 

@@ -24,8 +24,13 @@ exports.resetPasswordToken = async (req, res) => {
     )
     console.log("DETAILS", updatedDetails)
 
-    // const url = `http://localhost:3000/update-password/${token}`
-    const url = `https://HelloWorld-edtech-project.vercel.app/update-password/${token}`
+    // The link must point at our own frontend (the first CLIENT_URL origin); it used
+    // to be a hardcoded third-party vercel.app URL, which leaked reset tokens there.
+    const clientUrl = (process.env.CLIENT_URL || "http://helloworld.local")
+      .split(",")[0]
+      .trim()
+      .replace(/\/+$/, "")
+    const url = `${clientUrl}/update-password/${token}`
 
     await mailSender(
       email,
