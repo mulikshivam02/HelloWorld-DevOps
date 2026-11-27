@@ -9,16 +9,25 @@ on:
 jobs:
   test-backend:
     runs-on: ubuntu-latest
+    env:
+      # mongodb-memory-server downloads its mongod binary here (postinstall and tests).
+      MONGOMS_DOWNLOAD_DIR: ${{ github.workspace }}/.mongodb-binaries
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 18
+          # The backend test toolchain (mongodb-memory-server 11) needs Node >= 20.19.
+          node-version: 24
           cache: "npm"
           cache-dependency-path: server/package-lock.json
+      - name: Cache MongoDB test binary
+        uses: actions/cache@v4
+        with:
+          path: .mongodb-binaries
+          key: mongodb-binaries-${{ runner.os }}-${{ hashFiles('server/package.json') }}
       - run: npm ci
         working-directory: server
-      - run: npm test --if-present
+      - run: npm test
         working-directory: server
 
   test-frontend:
@@ -78,9 +87,11 @@ jobs:
         with:
           context: ./server
           push: true
+          # The cluster runs :latest, so only pushes to main may move it.
+          # Pull requests push only the immutable :<sha> tag.
           tags: |
             ghcr.io/${{ env.IMAGE_PATH }}/backend:${{ github.sha }}
-            ghcr.io/${{ env.IMAGE_PATH }}/backend:latest
+            ${{ github.event_name == 'push' && format('ghcr.io/{0}/backend:latest', env.IMAGE_PATH) || '' }}
 
       # ---------------- Frontend ----------------
       - name: Build frontend image (local, for scan)
@@ -112,9 +123,10 @@ jobs:
           build-args: |
             REACT_APP_BASE_URL=${{ vars.REACT_APP_BASE_URL }}
             REACT_APP_RAZORPAY_KEY=${{ secrets.REACT_APP_RAZORPAY_KEY }}
+          # Only pushes to main may move :latest (see the backend push step).
           tags: |
             ghcr.io/${{ env.IMAGE_PATH }}/frontend:${{ github.sha }}
-            ghcr.io/${{ env.IMAGE_PATH }}/frontend:latest
+            ${{ github.event_name == 'push' && format('ghcr.io/{0}/frontend:latest', env.IMAGE_PATH) || '' }}
 
   update-manifests:
     needs: build-scan-push
