@@ -70,7 +70,19 @@ const userSchema = new mongoose.Schema(
 
     // Add timestamps for when the document is created and last modified
   },
-  { timestamps: true }
+  {
+    timestamps: true,
+    // Never serialize secrets into API responses: the bcrypt hash, the password-reset
+    // token (stored in `token`) and its expiry. Server code can still read them.
+    toJSON: {
+      transform(doc, ret) {
+        delete ret.password
+        delete ret.token
+        delete ret.resetPasswordExpires
+        return ret
+      },
+    },
+  }
 )
 
 // Export the Mongoose model for the user schema, using the name "user"

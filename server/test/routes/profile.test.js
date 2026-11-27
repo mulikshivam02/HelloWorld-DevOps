@@ -28,10 +28,12 @@ describe("GET /api/v1/profile/getUserDetails", () => {
     })
   })
 
-  it("BUG: the response includes the password hash", async () => {
-    const user = await createStudent()
+  it("never includes the password hash or the reset token", async () => {
+    const user = await createStudent({ token: "reset-token", resetPasswordExpires: new Date() })
     const res = await api().get("/api/v1/profile/getUserDetails").set(bearer(user))
-    expect(res.body.data.password).toMatch(/^\$2[aby]\$/)
+    expect(res.body.data).not.toHaveProperty("password")
+    expect(res.body.data).not.toHaveProperty("token")
+    expect(res.body.data).not.toHaveProperty("resetPasswordExpires")
   })
 })
 

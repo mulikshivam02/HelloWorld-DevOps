@@ -34,7 +34,7 @@ describe("POST /api/v1/auth/login", () => {
     expect(res.body).toEqual({ success: false, message: "Password is incorrect" })
   })
 
-  it("200 returns token, user (with profile, without password) and sets an httpOnly cookie", async () => {
+  it("200 returns token, user (with profile, without secrets) and sets an httpOnly cookie", async () => {
     const user = await createStudent()
     const res = await api().post("/api/v1/auth/login").send({ email: user.email, password: PASSWORD })
 
@@ -45,9 +45,10 @@ describe("POST /api/v1/auth/login", () => {
       _id: String(user._id),
       email: user.email,
       accountType: "Student",
-      token: res.body.token,
     })
-    expect(res.body.user.password).toBeUndefined()
+    expect(res.body.user).not.toHaveProperty("password")
+    // The JWT is returned once, as `token`; the user object no longer repeats it.
+    expect(res.body.user).not.toHaveProperty("token")
     expect(res.body.user.additionalDetails).toMatchObject({ about: expect.any(String) })
 
     const cookie = res.headers["set-cookie"].find((c) => c.startsWith("token="))
@@ -133,10 +134,10 @@ describe("POST /api/v1/auth/signup", () => {
     expect(stored.additionalDetails).toBeDefined()
   })
 
-  it("BUG: the response includes the password hash", async () => {
+  it("does not return the password hash", async () => {
     await createOtp({ email: "ada@example.test", otp: "123456" })
     const res = await api().post("/api/v1/auth/signup").send(body())
-    expect(res.body.user.password).toMatch(/^\$2[aby]\$/)
+    expect(res.body.user).not.toHaveProperty("password")
   })
 
   it("BUG: anyone can sign up as Admin", async () => {

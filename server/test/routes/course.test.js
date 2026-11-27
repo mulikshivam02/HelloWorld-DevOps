@@ -236,15 +236,13 @@ describe("GET /api/v1/course/getAllCourses", () => {
     expect(listed._id).toBe(String(course._id))
   })
 
-  it("BUG: the populated instructor includes email, password hash and reset token", async () => {
+  it("exposes only the instructor's public fields (no email, password hash or reset token)", async () => {
     const instructor = await createInstructor({ token: "reset-token-value" })
     await createCourse({ instructor })
     const res = await api().get("/api/v1/course/getAllCourses")
-    expect(res.body.data[0].instructor).toMatchObject({
-      email: instructor.email,
-      password: expect.stringMatching(/^\$2[aby]\$/),
-      token: "reset-token-value",
-    })
+    expect(Object.keys(res.body.data[0].instructor).sort()).toEqual(
+      ["_id", "accountType", "additionalDetails", "firstName", "image", "lastName"].sort()
+    )
   })
 })
 
@@ -287,14 +285,20 @@ describe("POST /api/v1/course/getCourseDetails", () => {
     expect(res.body).toEqual({ success: false, message: `Could not find course with id: ${course._id}` })
   })
 
-  it("BUG: the populated instructor includes email, password hash and profile PII", async () => {
-    const instructor = await createInstructor({ profile: { contactNumber: 5550100, gender: "Female" } })
+  it("exposes only the instructor's public fields and profile 'about' (no email, hash or PII)", async () => {
+    const instructor = await createInstructor({
+      token: "reset-token-value",
+      profile: { contactNumber: 5550100, gender: "Female", about: "Teaches things" },
+    })
     const { course } = await createCourse({ instructor })
     const res = await api().post("/api/v1/course/getCourseDetails").send({ courseId: String(course._id) })
-    expect(res.body.data.courseDetails.instructor).toMatchObject({
-      email: instructor.email,
-      password: expect.stringMatching(/^\$2[aby]\$/),
-      additionalDetails: { contactNumber: 5550100, gender: "Female" },
+    const shown = res.body.data.courseDetails.instructor
+    expect(Object.keys(shown).sort()).toEqual(
+      ["_id", "accountType", "additionalDetails", "firstName", "image", "lastName"].sort()
+    )
+    expect(shown.additionalDetails).toEqual({
+      _id: String(instructor.additionalDetails),
+      about: "Teaches things",
     })
   })
 })

@@ -7,6 +7,15 @@ const { uploadImageToCloudinary } = require("../utils/imageUploader")
 const CourseProgress = require("../models/CourseProgress")
 const { convertSecondsToDuration } = require("../utils/secToDuration")
 const { assertCourseOwner, sendOwnershipError } = require("../utils/courseOwnership")
+
+// What other users may see of a course's instructor: no email, password hash,
+// reset token or profile PII (CLAUDE.md: no emails from public endpoints).
+const PUBLIC_INSTRUCTOR_FIELDS = "firstName lastName image accountType additionalDetails"
+const PUBLIC_INSTRUCTOR = {
+  path: "instructor",
+  select: PUBLIC_INSTRUCTOR_FIELDS,
+  populate: { path: "additionalDetails", select: "about" },
+}
 // Function to create a new course
 exports.createCourse = async (req, res) => {
   try {
@@ -210,12 +219,7 @@ exports.editCourse = async (req, res) => {
     const updatedCourse = await Course.findOne({
       _id: courseId,
     })
-      .populate({
-        path: "instructor",
-        populate: {
-          path: "additionalDetails",
-        },
-      })
+      .populate(PUBLIC_INSTRUCTOR)
       .populate("category")
       .populate("ratingAndReviews")
       .populate({
@@ -254,7 +258,7 @@ exports.getAllCourses = async (req, res) => {
         studentsEnrolled: true,
       }
     )
-      .populate("instructor")
+      .populate({ path: "instructor", select: PUBLIC_INSTRUCTOR_FIELDS })
       .exec()
 
     return res.status(200).json({
@@ -328,12 +332,7 @@ exports.getCourseDetails = async (req, res) => {
     const courseDetails = await Course.findOne({
       _id: courseId,
     })
-      .populate({
-        path: "instructor",
-        populate: {
-          path: "additionalDetails",
-        },
-      })
+      .populate(PUBLIC_INSTRUCTOR)
       .populate("category")
       .populate("ratingAndReviews")
       .populate({
@@ -390,12 +389,7 @@ exports.getFullCourseDetails = async (req, res) => {
     const courseDetails = await Course.findOne({
       _id: courseId,
     })
-      .populate({
-        path: "instructor",
-        populate: {
-          path: "additionalDetails",
-        },
-      })
+      .populate(PUBLIC_INSTRUCTOR)
       .populate("category")
       .populate("ratingAndReviews")
       .populate({

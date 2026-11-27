@@ -99,12 +99,12 @@ describe("GET /api/v1/course/getReviews", () => {
     })
   })
 
-  it("BUG §1.5: the public response includes reviewer email addresses", async () => {
+  it("never includes reviewer email addresses (§1.5)", async () => {
     const { course } = await createCourse()
     const student = await createStudent()
     await createReview({ user: student, course })
     const res = await api().get("/api/v1/course/getReviews")
-    expect(res.body.data[0].user.email).toBe(student.email)
+    expect(Object.keys(res.body.data[0].user).sort()).toEqual(["_id", "firstName", "image", "lastName"])
   })
 })
 
