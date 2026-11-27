@@ -241,7 +241,7 @@ Effort figures are rough, for one developer.
 
 ### Phase 0: Stabilize and modularize the monolith (1–2 weeks) · branch `phase-0-modular-monolith`
 - [ ] Node 24 LTS: `.nvmrc`, both Dockerfiles, CI `setup-node`.
-- [~] Test harness: Jest + supertest + `mongodb-memory-server` (replSet). Write **characterization tests for every route** in `server/routes/*`
+- [x] Test harness: Jest + supertest + `mongodb-memory-server` (replSet). Write **characterization tests for every route** in `server/routes/*`
       (status codes + response shape), using fixture factories. Add `"test"` scripts so CI actually runs them.
 - [ ] Security fixes 1–5 and 8 from §1: auth + ownership on `deleteCourse` (and D7 archive semantics), enrollment check in `getFullCourseDetails`,
       ownership checks on section/subsection/`editCourse`, JWT payload `accountType`, role middleware reads the token (no DB lookup), drop `email` from `getReviews`,
