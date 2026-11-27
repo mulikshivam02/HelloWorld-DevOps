@@ -1,13 +1,11 @@
-// Characterization tests for /api/v1/payment/*. Razorpay is the in-memory test double.
+// Tests for /api/v1/payment/*. Razorpay is the in-memory test double.
 const crypto = require("crypto")
-const http = require("http")
-const request = require("supertest")
 const Razorpay = require("razorpay")
 
 const User = require("../../models/User")
 const Course = require("../../models/Course")
 const CourseProgress = require("../../models/CourseProgress")
-const { app, api, bearer, sentMails } = require("../helpers")
+const { api, bearer, sentMails } = require("../helpers")
 const { createStudent, createInstructor, createCourse, enroll } = require("../factories")
 
 const sign = (orderId, paymentId) =>
@@ -32,8 +30,11 @@ const verifyBody = (order, courses, paymentId = "pay_test_1") => ({
   courses: courses.map((c) => String(c._id)),
 })
 
+const verify = (student, body) =>
+  api().post("/api/v1/payment/verifyPayment").set(bearer(student)).send(body)
+
 describe("POST /api/v1/payment/capturePayment", () => {
-  it("200 creates a Razorpay order for the total price in paise", async () => {
+  it("200 creates a Razorpay order for the total price, recording buyer and courses in its notes", async () => {
     const { course: a } = await createCourse({ price: 100 })
     const { course: b } = await createCourse({ price: 250 })
     const student = await createStudent()
@@ -52,14 +53,22 @@ describe("POST /api/v1/payment/capturePayment", () => {
       amount: 35000,
       currency: "INR",
       receipt: expect.any(String),
+      notes: { userId: String(student._id), courseIds: `${a._id},${b._id}` },
     })
   })
 
-  it("200 success:false for an empty course list", async () => {
+  it.each([[[]], [undefined], ["not-a-list"]])("200 success:false for courses=%j", async (courses) => {
     const student = await createStudent()
-    const res = await api().post("/api/v1/payment/capturePayment").set(bearer(student)).send({ courses: [] })
+    const res = await api().post("/api/v1/payment/capturePayment").set(bearer(student)).send({ courses })
     expect(res.status).toBe(200)
     expect(res.body).toEqual({ success: false, message: "Please Provide Course ID" })
+  })
+
+  it("200 success:false for more than 10 courses (they must fit in the order notes)", async () => {
+    const student = await createStudent()
+    const ids = Array.from({ length: 11 }, () => "6600000000000000000000aa")
+    const res = await api().post("/api/v1/payment/capturePayment").set(bearer(student)).send({ courses: ids })
+    expect(res.body).toEqual({ success: false, message: "You can buy at most 10 courses at once" })
   })
 
   it("200 success:false for an unknown course", async () => {
@@ -118,15 +127,12 @@ describe("POST /api/v1/payment/capturePayment", () => {
 })
 
 describe("POST /api/v1/payment/verifyPayment", () => {
-  it("200 enrolls the student after a valid signature and emails them", async () => {
+  it("200 enrolls the student after a valid signature and emails enrollment + receipt", async () => {
     const student = await createStudent()
-    const { course } = await createCourse()
+    const { course } = await createCourse({ price: 499 })
     const order = await capture(student, [course])
 
-    const res = await api()
-      .post("/api/v1/payment/verifyPayment")
-      .set(bearer(student))
-      .send(verifyBody(order, [course]))
+    const res = await verify(student, verifyBody(order, [course]))
 
     expect(res.status).toBe(200)
     expect(res.body).toEqual({ success: true, message: "Payment Verified" })
@@ -139,12 +145,16 @@ describe("POST /api/v1/payment/verifyPayment", () => {
     const mails = await sentMails()
     expect(mails).toEqual([
       expect.objectContaining({ to: student.email, subject: `Successfully Enrolled into ${course.courseName}` }),
+      expect.objectContaining({ to: student.email, subject: "Payment Received" }),
     ])
+    // The receipt amount comes from the Razorpay order (in paise), not from the client.
+    expect(mails[1].html).toContain("499")
+    expect(mails[1].html).toContain(order.id)
   })
 
   it("200 success:false when a field is missing", async () => {
     const student = await createStudent()
-    const res = await api().post("/api/v1/payment/verifyPayment").set(bearer(student)).send({})
+    const res = await verify(student, {})
     expect(res.status).toBe(200)
     expect(res.body).toEqual({ success: false, message: "Payment Failed" })
   })
@@ -153,90 +163,74 @@ describe("POST /api/v1/payment/verifyPayment", () => {
     const student = await createStudent()
     const { course } = await createCourse()
     const order = await capture(student, [course])
-    const res = await api()
-      .post("/api/v1/payment/verifyPayment")
-      .set(bearer(student))
-      .send({ ...verifyBody(order, [course]), razorpay_signature: "0".repeat(64) })
+    const res = await verify(student, { ...verifyBody(order, [course]), razorpay_signature: "0".repeat(64) })
     expect(res.status).toBe(200)
     expect(res.body).toEqual({ success: false, message: "Payment Failed" })
     expect((await Course.findById(course._id)).studentsEnroled).toHaveLength(0)
   })
 
-  it("BUG §1.6: replaying the same verification enrolls twice and emails twice", async () => {
+  it("is idempotent: replaying the same verification enrolls and emails once (§1.6)", async () => {
     const student = await createStudent()
     const { course } = await createCourse()
     const order = await capture(student, [course])
     const body = verifyBody(order, [course])
 
-    await api().post("/api/v1/payment/verifyPayment").set(bearer(student)).send(body)
-    await api().post("/api/v1/payment/verifyPayment").set(bearer(student)).send(body)
+    const first = await verify(student, body)
+    const second = await verify(student, body)
 
-    expect((await Course.findById(course._id)).studentsEnroled).toHaveLength(2)
-    expect(await CourseProgress.countDocuments({ userId: student._id, courseID: course._id })).toBe(2)
+    expect(first.body).toEqual({ success: true, message: "Payment Verified" })
+    expect(second.body).toEqual({ success: true, message: "Payment Verified" })
+    expect((await Course.findById(course._id)).studentsEnroled).toHaveLength(1)
+    expect(await CourseProgress.countDocuments({ userId: student._id, courseID: course._id })).toBe(1)
+    const user = await User.findById(student._id)
+    expect(user.courses).toHaveLength(1)
+    expect(user.courseProgress).toHaveLength(1)
     expect(await sentMails()).toHaveLength(2)
   })
 
-  it("BUG: enrolls whatever courses the client lists, not the courses that were paid for", async () => {
+  it("enrolls the courses that were paid for, ignoring the courses the client lists", async () => {
     const student = await createStudent()
     const { course: cheap } = await createCourse({ price: 1 })
     const { course: expensive } = await createCourse({ price: 5000 })
     const order = await capture(student, [cheap])
 
-    const res = await api()
-      .post("/api/v1/payment/verifyPayment")
-      .set(bearer(student))
-      .send(verifyBody(order, [expensive]))
+    const res = await verify(student, verifyBody(order, [expensive]))
 
     expect(res.body).toEqual({ success: true, message: "Payment Verified" })
-    expect((await Course.findById(expensive._id)).studentsEnroled.map(String)).toEqual([String(student._id)])
+    expect((await Course.findById(cheap._id)).studentsEnroled.map(String)).toEqual([String(student._id)])
+    expect((await Course.findById(expensive._id)).studentsEnroled).toHaveLength(0)
   })
 
-  // Over HTTP the second response throws inside the async handler (an unhandled
-  // rejection that crashes the process under Express 4), so this pins the bug by
-  // calling the controller with a response object that records every reply.
-  it("BUG §1.6: replies twice (500, then 200 'Payment Verified') when a paid course no longer exists", async () => {
-    const { verifyPayment } = require("../../controllers/payments")
+  it("200 success:false when the order was created for another user", async () => {
+    const buyer = await createStudent()
+    const other = await createStudent()
+    const { course } = await createCourse()
+    const order = await capture(buyer, [course])
+
+    const res = await verify(other, verifyBody(order, [course]))
+
+    expect(res.body).toEqual({ success: false, message: "Payment Failed" })
+    expect((await Course.findById(course._id)).studentsEnroled).toHaveLength(0)
+  })
+
+  it("404 with a single JSON reply when a paid course no longer exists (§1.6)", async () => {
     const student = await createStudent()
     const { course } = await createCourse()
     const order = await capture(student, [course])
     await Course.deleteOne({ _id: course._id })
 
-    const replies = []
-    const res = {
-      statusCode: 200,
-      status(code) {
-        this.statusCode = code
-        return this
-      },
-      json(body) {
-        replies.push({ status: this.statusCode, body })
-        return this
-      },
-    }
-    await verifyPayment({ body: verifyBody(order, [course]), user: { id: String(student._id) } }, res)
+    const res = await verify(student, verifyBody(order, [course]))
 
-    expect(replies).toEqual([
-      { status: 500, body: { success: false, error: "Course not found" } },
-      { status: 200, body: { success: true, message: "Payment Verified" } },
-    ])
+    expect(res.status).toBe(404)
+    expect(res.body).toEqual({ success: false, message: "Course not found" })
+    expect((await User.findById(student._id)).courses).toHaveLength(0)
   })
 })
 
 describe("POST /api/v1/payment/sendPaymentSuccessEmail", () => {
-  // The handler never responds (BUG §1.7), so these tests use their own server and
-  // close its connections afterwards.
-  let server
-  beforeEach(() => {
-    server = http.createServer(app).listen(0)
-  })
-  afterEach(async () => {
-    server.closeAllConnections()
-    await new Promise((resolve) => server.close(resolve))
-  })
-
   it("400 when a field is missing", async () => {
     const student = await createStudent()
-    const res = await request(server)
+    const res = await api()
       .post("/api/v1/payment/sendPaymentSuccessEmail")
       .set(bearer(student))
       .send({ orderId: "order_1" })
@@ -244,28 +238,15 @@ describe("POST /api/v1/payment/sendPaymentSuccessEmail", () => {
     expect(res.body).toEqual({ success: false, message: "Please provide all the details" })
   })
 
-  it("BUG §1.7: emails the receipt but never sends a response", async () => {
+  it("200, and sends no second receipt (verifyPayment already sent it) (§1.7)", async () => {
     const student = await createStudent()
-    await expect(
-      request(server)
-        .post("/api/v1/payment/sendPaymentSuccessEmail")
-        .set(bearer(student))
-        .send({ orderId: "order_1", paymentId: "pay_1", amount: 49900 })
-        .timeout(750)
-    ).rejects.toThrow(/Timeout/)
-
-    const mails = await sentMails()
-    expect(mails).toEqual([expect.objectContaining({ to: student.email, subject: "Payment Received" })])
-    expect(mails[0].html).toContain("499")
-  })
-
-  test.failing("responds 200 after emailing the receipt", async () => {
-    const student = await createStudent()
-    const res = await request(server)
+    const res = await api()
       .post("/api/v1/payment/sendPaymentSuccessEmail")
       .set(bearer(student))
       .send({ orderId: "order_1", paymentId: "pay_1", amount: 49900 })
-      .timeout(750)
+      .timeout(2000)
     expect(res.status).toBe(200)
+    expect(res.body).toEqual({ success: true, message: "Payment receipt sent" })
+    expect(await sentMails()).toHaveLength(0)
   })
 })
