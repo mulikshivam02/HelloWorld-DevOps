@@ -21,6 +21,13 @@ Object.assign(process.env, {
   CLIENT_URL: "http://helloworld.test",
 })
 
+// The app logs a lot with console.*; keep test output readable unless asked for.
+if (!process.env.TEST_VERBOSE) {
+  for (const method of ["log", "info", "warn", "error", "debug"]) {
+    console[method] = () => {}
+  }
+}
+
 // No test may touch the network. Tests that need fetch (AI video download) stub it.
 globalThis.fetch = async (url) => {
   throw new Error(`Network access is disabled in tests (fetch ${url})`)
