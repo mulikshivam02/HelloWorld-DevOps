@@ -29,4 +29,17 @@ async function sentMails() {
 // Serializes a mongoose doc / ObjectId the way res.json does, for comparisons.
 const json = (value) => JSON.parse(JSON.stringify(value))
 
-module.exports = { app, api, tokenFor, bearer, sentMails, json }
+// Retries an assertion until it passes, for work a handler does after responding.
+async function eventually(assertion, { timeout = 2000, interval = 20 } = {}) {
+  const deadline = Date.now() + timeout
+  for (;;) {
+    try {
+      return await assertion()
+    } catch (error) {
+      if (Date.now() > deadline) throw error
+      await new Promise((resolve) => setTimeout(resolve, interval))
+    }
+  }
+}
+
+module.exports = { app, api, tokenFor, bearer, sentMails, json, eventually }
