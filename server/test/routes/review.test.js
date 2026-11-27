@@ -161,7 +161,7 @@ describe("POST /api/v1/course/updateCourseProgress", () => {
     expect(res.body).toEqual({ success: false, message: "Course progress Does Not Exist" })
   })
 
-  it("BUG: accepts a lecture that belongs to a different course", async () => {
+  it("404 for a lecture that belongs to a different course", async () => {
     const { course } = await createCourse({ lectures: [[60]] })
     const { subSections: foreign } = await createCourse({ lectures: [[60]] })
     const student = await createStudent()
@@ -170,6 +170,27 @@ describe("POST /api/v1/course/updateCourseProgress", () => {
       .post("/api/v1/course/updateCourseProgress")
       .set(bearer(student))
       .send({ courseId: String(course._id), subsectionId: String(foreign[0]._id) })
-    expect(res.status).toBe(200)
+    expect(res.status).toBe(404)
+    expect(res.body).toEqual({ error: "Invalid subsection" })
+    const progress = await CourseProgress.findOne({ userId: student._id, courseID: course._id })
+    expect(progress.completedVideos).toHaveLength(0)
+  })
+
+  it("so lectures from another course cannot unlock a certificate", async () => {
+    const { course } = await createCourse({ lectures: [[60]] })
+    const { subSections: foreign } = await createCourse({ lectures: [[60]] })
+    const student = await createStudent()
+    await enroll(student, course)
+    await api()
+      .post("/api/v1/course/updateCourseProgress")
+      .set(bearer(student))
+      .send({ courseId: String(course._id), subsectionId: String(foreign[0]._id) })
+
+    const res = await api()
+      .post("/api/v1/certificate/generate")
+      .set(bearer(student))
+      .send({ courseId: String(course._id) })
+    expect(res.status).toBe(400)
+    expect(res.body).toEqual({ success: false, message: "Course not yet completed (0/1 lectures done)" })
   })
 })

@@ -15,6 +15,19 @@ exports.updateCourseProgress = async (req, res) => {
       return res.status(404).json({ error: "Invalid subsection" })
     }
 
+    // The lecture must be part of this course; otherwise lectures from other courses
+    // could be counted towards completion (and a certificate).
+    const course = await Course.findById(courseId).select("courseContent")
+    const belongsToCourse =
+      course &&
+      (await Section.exists({
+        _id: { $in: course.courseContent },
+        subSection: subsectionId,
+      }))
+    if (!belongsToCourse) {
+      return res.status(404).json({ error: "Invalid subsection" })
+    }
+
     // Find the course progress document for the user and course
     let courseProgress = await CourseProgress.findOne({
       courseID: courseId,
