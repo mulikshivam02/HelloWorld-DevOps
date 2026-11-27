@@ -6,6 +6,7 @@ const User = require("../models/User")
 const { uploadImageToCloudinary } = require("../utils/imageUploader")
 const CourseProgress = require("../models/CourseProgress")
 const { convertSecondsToDuration } = require("../utils/secToDuration")
+const { assertCourseOwner, sendOwnershipError } = require("../utils/courseOwnership")
 // Function to create a new course
 exports.createCourse = async (req, res) => {
   try {
@@ -131,6 +132,19 @@ exports.createCourse = async (req, res) => {
     })
   }
 }
+// Fields an instructor may change through editCourse. Anything else in the body
+// (instructor, studentsEnroled, ratingAndReviews, ...) is ignored.
+const EDITABLE_COURSE_FIELDS = [
+  "courseName",
+  "courseDescription",
+  "whatYouWillLearn",
+  "price",
+  "tag",
+  "category",
+  "status",
+  "instructions",
+]
+
 // Edit Course Details
 exports.editCourse = async (req, res) => {
   try {
@@ -140,6 +154,13 @@ exports.editCourse = async (req, res) => {
 
     if (!course) {
       return res.status(404).json({ error: "Course not found" })
+    }
+
+    if (String(course.instructor) !== String(req.user.id)) {
+      return res.status(403).json({
+        success: false,
+        message: "You are not the instructor of this course",
+      })
     }
 
     // An archived course (D7) stays archived: it cannot be put back on sale.
@@ -154,6 +175,14 @@ exports.editCourse = async (req, res) => {
       })
     }
 
+    // Archiving happens only through deleteCourse.
+    if (
+      updates.status !== undefined &&
+      !["Draft", "Published", course.status].includes(updates.status)
+    ) {
+      return res.status(400).json({ success: false, message: "Invalid course status" })
+    }
+
     // If Thumbnail Image is found, update it
     if (req.files) {
       console.log("thumbnail update")
@@ -165,9 +194,9 @@ exports.editCourse = async (req, res) => {
       course.thumbnail = thumbnailImage.secure_url
     }
 
-    // Update only the fields that are present in the request body
-    for (const key in updates) {
-      if (updates.hasOwnProperty(key)) {
+    // Update only the editable fields that are present in the request body
+    for (const key of EDITABLE_COURSE_FIELDS) {
+      if (Object.prototype.hasOwnProperty.call(updates, key)) {
         if (key === "tag" || key === "instructions") {
           course[key] = JSON.parse(updates[key])
         } else {
@@ -465,18 +494,8 @@ exports.deleteCourse = async (req, res) => {
   try {
     const { courseId } = req.body
 
-    // Find the course
-    const course = await Course.findById(courseId)
-    if (!course) {
-      return res.status(404).json({ success: false, message: "Course not found" })
-    }
-
-    if (String(course.instructor) !== String(req.user.id)) {
-      return res.status(403).json({
-        success: false,
-        message: "You are not the instructor of this course",
-      })
-    }
+    // The course must exist (404) and belong to the caller (403)
+    const course = await assertCourseOwner(courseId, req.user.id)
 
     if (course.studentsEnroled.length > 0) {
       await Course.updateOne({ _id: course._id }, { status: "Archived" })
@@ -513,6 +532,7 @@ exports.deleteCourse = async (req, res) => {
       message: "Course deleted successfully",
     })
   } catch (error) {
+    if (sendOwnershipError(res, error)) return
     console.error(error)
     return res.status(500).json({
       success: false,

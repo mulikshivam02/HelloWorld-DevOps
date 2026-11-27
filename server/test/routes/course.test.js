@@ -162,17 +162,45 @@ describe("POST /api/v1/course/editCourse", () => {
     expect(res.body).toEqual({ error: "Course not found" })
   })
 
-  it("BUG §1.3: another instructor can edit the course, including its instructor field", async () => {
+  it("403 for an instructor who does not own the course (§1.3)", async () => {
     const { course } = await createCourse()
     const intruder = await createInstructor()
     const res = await api()
       .post("/api/v1/course/editCourse")
       .set(bearer(intruder))
-      .send({ courseId: String(course._id), courseName: "Hijacked", instructor: String(intruder._id) })
+      .send({ courseId: String(course._id), courseName: "Hijacked" })
+    expect(res.status).toBe(403)
+    expect(res.body).toEqual({ success: false, message: "You are not the instructor of this course" })
+    expect((await Course.findById(course._id)).courseName).toBe(course.courseName)
+  })
+
+  it("ignores fields outside the editable allowlist (instructor, studentsEnroled, ...)", async () => {
+    const { course, instructor } = await createCourse()
+    const other = await createInstructor()
+    const res = await api()
+      .post("/api/v1/course/editCourse")
+      .set(bearer(instructor))
+      .send({
+        courseId: String(course._id),
+        courseName: "Renamed",
+        instructor: String(other._id),
+        studentsEnroled: [String(other._id)],
+      })
     expect(res.status).toBe(200)
     const stored = await Course.findById(course._id)
-    expect(stored.courseName).toBe("Hijacked")
-    expect(String(stored.instructor)).toBe(String(intruder._id))
+    expect(stored.courseName).toBe("Renamed")
+    expect(String(stored.instructor)).toBe(String(instructor._id))
+    expect(stored.studentsEnroled).toHaveLength(0)
+  })
+
+  it("400 for a status other than Draft/Published (archiving is done by deleteCourse)", async () => {
+    const { course, instructor } = await createCourse({ status: "Draft" })
+    const res = await api()
+      .post("/api/v1/course/editCourse")
+      .set(bearer(instructor))
+      .send({ courseId: String(course._id), status: "Archived" })
+    expect(res.status).toBe(400)
+    expect(res.body).toEqual({ success: false, message: "Invalid course status" })
   })
 })
 

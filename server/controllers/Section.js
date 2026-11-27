@@ -1,6 +1,11 @@
 const Section = require("../models/Section")
 const Course = require("../models/Course")
 const SubSection = require("../models/Subsection")
+const {
+  assertCourseOwner,
+  assertSectionOwner,
+  sendOwnershipError,
+} = require("../utils/courseOwnership")
 // CREATE a new section
 exports.createSection = async (req, res) => {
   try {
@@ -14,6 +19,8 @@ exports.createSection = async (req, res) => {
         message: "Missing required properties",
       })
     }
+
+    await assertCourseOwner(courseId, req.user.id)
 
     // Create a new section with the given name
     const newSection = await Section.create({ sectionName })
@@ -43,6 +50,7 @@ exports.createSection = async (req, res) => {
       updatedCourse,
     })
   } catch (error) {
+    if (sendOwnershipError(res, error)) return
     // Handle errors
     res.status(500).json({
       success: false,
@@ -56,6 +64,7 @@ exports.createSection = async (req, res) => {
 exports.updateSection = async (req, res) => {
   try {
     const { sectionName, sectionId, courseId } = req.body
+    await assertSectionOwner(sectionId, req.user.id, courseId)
     const section = await Section.findByIdAndUpdate(
       sectionId,
       { sectionName },
@@ -76,6 +85,7 @@ exports.updateSection = async (req, res) => {
       data: course,
     })
   } catch (error) {
+    if (sendOwnershipError(res, error)) return
     console.error("Error updating section:", error)
     res.status(500).json({
       success: false,
@@ -89,6 +99,7 @@ exports.updateSection = async (req, res) => {
 exports.deleteSection = async (req, res) => {
   try {
     const { sectionId, courseId } = req.body
+    await assertSectionOwner(sectionId, req.user.id, courseId)
     await Course.findByIdAndUpdate(courseId, {
       $pull: {
         courseContent: sectionId,
@@ -123,6 +134,7 @@ exports.deleteSection = async (req, res) => {
       data: course,
     })
   } catch (error) {
+    if (sendOwnershipError(res, error)) return
     console.error("Error deleting section:", error)
     res.status(500).json({
       success: false,
