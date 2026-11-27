@@ -98,14 +98,16 @@ describe("POST /api/v1/payment/capturePayment", () => {
     expect(res.body).toEqual({ success: false, message: "Could not initiate order." })
   })
 
-  it("BUG (D7): a Draft course can be purchased", async () => {
+  it.each(["Draft", "Archived"])("200 success:false for a %s course (D7)", async (status) => {
     const student = await createStudent()
-    const { course } = await createCourse({ status: "Draft" })
+    const { course } = await createCourse({ status })
     const res = await api()
       .post("/api/v1/payment/capturePayment")
       .set(bearer(student))
       .send({ courses: [String(course._id)] })
-    expect(res.body.success).toBe(true)
+    expect(res.status).toBe(200)
+    expect(res.body).toEqual({ success: false, message: "This course is not available for purchase" })
+    expect(Razorpay.__create).not.toHaveBeenCalled()
   })
 
   it("401 for an instructor", async () => {

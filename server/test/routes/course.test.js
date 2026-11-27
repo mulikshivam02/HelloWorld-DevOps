@@ -139,6 +139,17 @@ describe("POST /api/v1/course/editCourse", () => {
     expect(res.body.data.thumbnail).toMatch(/^https:\/\/res\.cloudinary\.test\//)
   })
 
+  it("400 when trying to republish an archived course (D7)", async () => {
+    const { course, instructor } = await createCourse({ status: "Archived" })
+    const res = await api()
+      .post("/api/v1/course/editCourse")
+      .set(bearer(instructor))
+      .send({ courseId: String(course._id), status: "Published" })
+    expect(res.status).toBe(400)
+    expect(res.body).toEqual({ success: false, message: "An archived course cannot be republished" })
+    expect((await Course.findById(course._id)).status).toBe("Archived")
+  })
+
   it("404 for an unknown course", async () => {
     const instructor = await createInstructor()
     const { course } = await createCourse({ instructor })
@@ -309,27 +320,83 @@ describe("POST /api/v1/course/getFullCourseDetails", () => {
 })
 
 describe("DELETE /api/v1/course/deleteCourse", () => {
-  it("BUG §1.1: anyone, without a token, can delete a course with its content", async () => {
-    const { course, sections, subSections } = await createCourse({ lectures: [[60, 60]] })
-    const student = await createStudent()
-    await enroll(student, course)
+  const remove = (user, course) => {
+    const req = api().delete("/api/v1/course/deleteCourse")
+    return (user ? req.set(bearer(user)) : req).send({ courseId: String(course._id) })
+  }
 
-    const res = await api().delete("/api/v1/course/deleteCourse").send({ courseId: String(course._id) })
+  it("200 hard-deletes a course without enrollments, with its content and category link", async () => {
+    const { course, instructor, category, sections, subSections } = await createCourse({
+      lectures: [[60, 60]],
+    })
+
+    const res = await remove(instructor, course)
 
     expect(res.status).toBe(200)
-    expect(res.body).toEqual({ success: true, message: "Course deleted successfully" })
+    expect(res.body).toEqual({ success: true, archived: false, message: "Course deleted successfully" })
     expect(await Course.findById(course._id)).toBeNull()
     expect(await Section.countDocuments({ _id: { $in: sections.map((s) => s._id) } })).toBe(0)
     expect(await SubSection.countDocuments({ _id: { $in: subSections.map((s) => s._id) } })).toBe(0)
-    // Enrolled students silently lose the course.
-    expect((await User.findById(student._id)).courses).toHaveLength(0)
+    expect((await Category.findById(category._id)).courses).toHaveLength(0)
+  })
+
+  it("200 archives a course that has enrollments; students keep access (D7)", async () => {
+    const { course, instructor, subSections } = await createCourse({ lectures: [[60]] })
+    const student = await createStudent()
+    await enroll(student, course)
+
+    const res = await remove(instructor, course)
+
+    expect(res.status).toBe(200)
+    expect(res.body).toEqual({
+      success: true,
+      archived: true,
+      message: "Course archived. Enrolled students keep access",
+    })
+    const stored = await Course.findById(course._id)
+    expect(stored.status).toBe("Archived")
+    expect(await SubSection.countDocuments({ _id: subSections[0]._id })).toBe(1)
+    expect((await User.findById(student._id)).courses.map(String)).toEqual([String(course._id)])
+
+    // Hidden from the catalog...
+    const catalog = await api().get("/api/v1/course/getAllCourses")
+    expect(catalog.body.data).toHaveLength(0)
+    // ...but the enrolled student still gets the content.
+    const full = await api()
+      .post("/api/v1/course/getFullCourseDetails")
+      .set(bearer(student))
+      .send({ courseId: String(course._id) })
+    expect(full.status).toBe(200)
+    expect(full.body.data.courseDetails.courseContent[0].subSection[0].videoUrl).toEqual(expect.any(String))
+  })
+
+  it("401 without a token", async () => {
+    const { course } = await createCourse()
+    const res = await remove(null, course)
+    expect(res.status).toBe(401)
+    expect(await Course.findById(course._id)).not.toBeNull()
+  })
+
+  it("401 for a student", async () => {
+    const { course } = await createCourse()
+    const res = await remove(await createStudent(), course)
+    expect(res.status).toBe(401)
+    expect(await Course.findById(course._id)).not.toBeNull()
+  })
+
+  it("403 for an instructor who does not own the course", async () => {
+    const { course } = await createCourse()
+    const res = await remove(await createInstructor(), course)
+    expect(res.status).toBe(403)
+    expect(res.body).toEqual({ success: false, message: "You are not the instructor of this course" })
+    expect(await Course.findById(course._id)).not.toBeNull()
   })
 
   it("404 for an unknown course", async () => {
-    const { course } = await createCourse()
+    const { course, instructor } = await createCourse()
     await Course.deleteOne({ _id: course._id })
-    const res = await api().delete("/api/v1/course/deleteCourse").send({ courseId: String(course._id) })
+    const res = await remove(instructor, course)
     expect(res.status).toBe(404)
-    expect(res.body).toEqual({ message: "Course not found" })
+    expect(res.body).toEqual({ success: false, message: "Course not found" })
   })
 })

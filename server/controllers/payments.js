@@ -33,6 +33,14 @@ exports.capturePayment = async (req, res) => {
           .json({ success: false, message: "Could not find the Course" })
       }
 
+      // Only published courses are for sale (Draft and Archived are not, D7)
+      if (course.status !== "Published") {
+        return res.status(200).json({
+          success: false,
+          message: "This course is not available for purchase",
+        })
+      }
+
       // Check if the user is already enrolled in the course
       const uid = new mongoose.Types.ObjectId(userId)
       if (course.studentsEnroled.includes(uid)) {

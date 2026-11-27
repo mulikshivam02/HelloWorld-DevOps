@@ -243,7 +243,7 @@ Effort figures are rough, for one developer.
 - [ ] Node 24 LTS: `.nvmrc`, both Dockerfiles, CI `setup-node`.
 - [x] Test harness: Jest + supertest + `mongodb-memory-server` (replSet). Write **characterization tests for every route** in `server/routes/*`
       (status codes + response shape), using fixture factories. Add `"test"` scripts so CI actually runs them.
-- [ ] Security fixes 1–5 and 8 from §1: auth + ownership on `deleteCourse` (and D7 archive semantics), enrollment check in `getFullCourseDetails`,
+- [~] Security fixes 1–5 and 8 from §1: auth + ownership on `deleteCourse` (and D7 archive semantics), enrollment check in `getFullCourseDetails`,
       ownership checks on section/subsection/`editCourse`, JWT payload `accountType`, role middleware reads the token (no DB lookup), drop `email` from `getReviews`,
       CORS origin = `CLIENT_URL`.
 - [ ] Payment fixes 6–7: a single response path, idempotent enrollment, `sendPaymentSuccessEmail` responds.

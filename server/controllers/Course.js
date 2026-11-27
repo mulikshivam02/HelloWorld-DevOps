@@ -142,6 +142,18 @@ exports.editCourse = async (req, res) => {
       return res.status(404).json({ error: "Course not found" })
     }
 
+    // An archived course (D7) stays archived: it cannot be put back on sale.
+    if (
+      course.status === "Archived" &&
+      updates.status !== undefined &&
+      updates.status !== "Archived"
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "An archived course cannot be republished",
+      })
+    }
+
     // If Thumbnail Image is found, update it
     if (req.files) {
       console.log("thumbnail update")
@@ -439,7 +451,10 @@ exports.getInstructorCourses = async (req, res) => {
     })
   }
 }
-// Delete the Course
+// Delete the Course.
+// D7: a course with enrollments is archived instead (hidden from the catalog and not
+// purchasable, but enrolled students keep access). Only a course with no enrollments
+// is hard-deleted.
 exports.deleteCourse = async (req, res) => {
   try {
     const { courseId } = req.body
@@ -447,14 +462,22 @@ exports.deleteCourse = async (req, res) => {
     // Find the course
     const course = await Course.findById(courseId)
     if (!course) {
-      return res.status(404).json({ message: "Course not found" })
+      return res.status(404).json({ success: false, message: "Course not found" })
     }
 
-    // Unenroll students from the course
-    const studentsEnrolled = course.studentsEnroled
-    for (const studentId of studentsEnrolled) {
-      await User.findByIdAndUpdate(studentId, {
-        $pull: { courses: courseId },
+    if (String(course.instructor) !== String(req.user.id)) {
+      return res.status(403).json({
+        success: false,
+        message: "You are not the instructor of this course",
+      })
+    }
+
+    if (course.studentsEnroled.length > 0) {
+      await Course.updateOne({ _id: course._id }, { status: "Archived" })
+      return res.status(200).json({
+        success: true,
+        archived: true,
+        message: "Course archived. Enrolled students keep access",
       })
     }
 
@@ -474,11 +497,13 @@ exports.deleteCourse = async (req, res) => {
       await Section.findByIdAndDelete(sectionId)
     }
 
-    // Delete the course
+    // Delete the course and its category link
     await Course.findByIdAndDelete(courseId)
+    await Category.updateOne({ _id: course.category }, { $pull: { courses: course._id } })
 
     return res.status(200).json({
       success: true,
+      archived: false,
       message: "Course deleted successfully",
     })
   } catch (error) {

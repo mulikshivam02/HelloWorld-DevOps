@@ -49,9 +49,11 @@ const coursesSchema = new mongoose.Schema({
   instructions: {
     type: [String],
   },
+  // Archived (D7): hidden from the catalog and not purchasable, but enrolled
+  // students keep access. Set when an instructor deletes a course that has enrollments.
   status: {
     type: String,
-    enum: ["Draft", "Published"],
+    enum: ["Draft", "Published", "Archived"],
   },
   createdAt: { type: Date, default: Date.now },
 })
