@@ -4,7 +4,7 @@ const Section = require("../models/Section")
 const SubSection = require("../models/Subsection")
 const User = require("../../identity/models/User")
 const { uploadImageToCloudinary } = require("../../../lib/imageUploader")
-const CourseProgress = require("../../enrollment/models/CourseProgress")
+const enrollmentService = require("../../enrollment/service")
 const { convertSecondsToDuration } = require("../../../lib/secToDuration")
 const { assertCourseOwner, sendOwnershipError } = require("../ownership")
 
@@ -102,18 +102,8 @@ exports.createCourse = async (req, res) => {
       instructions,
     })
 
-    // Add the new course to the User Schema of the Instructor
-    await User.findByIdAndUpdate(
-      {
-        _id: instructorDetails._id,
-      },
-      {
-        $push: {
-          courses: newCourse._id,
-        },
-      },
-      { new: true }
-    )
+    // (The instructor's User.courses is no longer written: courses are looked up by
+    // Course.instructor. The legacy array is dropped in Phase 5.)
     // Add the new course to the Categories
     const categoryDetails2 = await Category.findByIdAndUpdate(
       { _id: category },
@@ -400,13 +390,6 @@ exports.getFullCourseDetails = async (req, res) => {
       })
       .exec()
 
-    let courseProgressCount = await CourseProgress.findOne({
-      courseID: courseId,
-      userId: userId,
-    })
-
-    console.log("courseProgressCount : ", courseProgressCount)
-
     if (!courseDetails) {
       return res.status(400).json({
         success: false,
@@ -417,10 +400,8 @@ exports.getFullCourseDetails = async (req, res) => {
     // Full content (video URLs) only for enrolled students and the course's instructor
     // (the instructor's edit page loads the course through this endpoint).
     const isInstructor = String(courseDetails.instructor?._id) === String(userId)
-    const isEnrolled = courseDetails.studentsEnroled.some(
-      (studentId) => String(studentId) === String(userId)
-    )
-    if (!isInstructor && !isEnrolled) {
+    const { enrolled, completedVideos } = await enrollmentService.getProgress(userId, courseId)
+    if (!isInstructor && !enrolled) {
       return res.status(403).json({
         success: false,
         message: "You are not enrolled in this course",
@@ -442,9 +423,7 @@ exports.getFullCourseDetails = async (req, res) => {
       data: {
         courseDetails,
         totalDuration,
-        completedVideos: courseProgressCount?.completedVideos
-          ? courseProgressCount?.completedVideos
-          : [],
+        completedVideos,
       },
     })
   } catch (error) {
@@ -491,7 +470,7 @@ exports.deleteCourse = async (req, res) => {
     // The course must exist (404) and belong to the caller (403)
     const course = await assertCourseOwner(courseId, req.user.id)
 
-    if (course.studentsEnroled.length > 0) {
+    if ((await enrollmentService.countActive(course._id)) > 0) {
       await Course.updateOne({ _id: course._id }, { status: "Archived" })
       return res.status(200).json({
         success: true,

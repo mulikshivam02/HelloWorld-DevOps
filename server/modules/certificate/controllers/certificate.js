@@ -4,7 +4,7 @@ const PDFDocument = require("pdfkit")
 const QRCode = require("qrcode")
 
 const Course = require("../../course/models/Course")
-const CourseProgress = require("../../enrollment/models/CourseProgress")
+const enrollmentService = require("../../enrollment/service")
 const Certificate = require("../models/Certificate")
 const User = require("../../identity/models/User")
 
@@ -30,10 +30,8 @@ exports.generateCertificate = async (req, res) => {
     }
 
     // Never trust the client on enrollment or completion - recheck both server-side
-    const isEnrolled = course.studentsEnroled.some(
-      (id) => id.toString() === userId.toString()
-    )
-    if (!isEnrolled) {
+    const { enrolled, completedVideos } = await enrollmentService.getProgress(userId, courseId)
+    if (!enrolled) {
       return res.status(403).json({ success: false, message: "You are not enrolled in this course" })
     }
 
@@ -46,8 +44,7 @@ exports.generateCertificate = async (req, res) => {
       return res.status(400).json({ success: false, message: "This course has no content" })
     }
 
-    const courseProgress = await CourseProgress.findOne({ courseID: courseId, userId })
-    const completedCount = courseProgress ? courseProgress.completedVideos.length : 0
+    const completedCount = completedVideos.length
 
     if (completedCount < totalLectures) {
       return res.status(400).json({

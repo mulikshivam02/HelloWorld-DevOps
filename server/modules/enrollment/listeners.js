@@ -1,10 +1,10 @@
 // The enrollment module's reactions to other modules' events.
 const events = require("../../lib/events")
-const CourseProgress = require("./models/CourseProgress")
+const enrollmentService = require("./service")
 
 const CONSUMER = "enrollment"
 
-// A deleted student loses their progress records (D9).
+// D9: a deleted student's enrollments and progress are deleted.
 events.subscribe("user.deleted", CONSUMER, async ({ data }) => {
-  await CourseProgress.deleteMany({ userId: data.userId })
+  await enrollmentService.removeAllForUser(data.userId)
 })

@@ -250,7 +250,7 @@ Effort figures are rough, for one developer.
 - [ ] Restructure into `server/modules/{identity,course,enrollment,payment,review,certificate,ai,notification}`, each with
       `routes/ controllers/ models/ service.js`. Cross-module access goes **only** through the other module's `service.js`.
       Enforce with ESLint `no-restricted-imports` (no importing another module's `models/`).
-- [ ] **Introduce the `enrollments` collection now** (enrollment module), backfilled from `Course.studentsEnroled ∪ User.courses`
+- [x] **Introduce the `enrollments` collection now** (enrollment module), backfilled from `Course.studentsEnroled ∪ User.courses`
       (`scripts/migrations/phase-0-enrollments.js`, idempotent, `--dry-run`). All enrollment reads use it.
       Stop reading and writing `User.courses` / `User.courseProgress` (leave the data in place until Phase 5). Keep writing `Course.studentsEnroled` for now.
 - [ ] Expand fields: add `enrolledCount`, `ratingAvg`, `ratingCount` to course responses; add `GET /api/v1/enrollment/me/:courseId`.

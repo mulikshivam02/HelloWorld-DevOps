@@ -1,8 +1,11 @@
-const mongoose = require("mongoose")
+// POST /api/v1/course/updateCourseProgress
+// Checks the lecture against the course content, then records it with the enrollment
+// module. It lives in the course module until enrollment has its own course projection
+// (plan Phase 4b), so that the enrollment module never has to call the course module.
 const Section = require("../models/Section")
 const SubSection = require("../models/Subsection")
-const CourseProgress = require("../../enrollment/models/CourseProgress")
 const Course = require("../models/Course")
+const enrollmentService = require("../../enrollment/service")
 
 exports.updateCourseProgress = async (req, res) => {
   const { courseId, subsectionId } = req.body
@@ -28,30 +31,16 @@ exports.updateCourseProgress = async (req, res) => {
       return res.status(404).json({ error: "Invalid subsection" })
     }
 
-    // Find the course progress document for the user and course
-    let courseProgress = await CourseProgress.findOne({
-      courseID: courseId,
-      userId: userId,
-    })
-
-    if (!courseProgress) {
-      // If course progress doesn't exist, create a new one
+    const outcome = await enrollmentService.markLectureCompleted(userId, courseId, subsectionId)
+    if (outcome === "no_progress") {
       return res.status(404).json({
         success: false,
         message: "Course progress Does Not Exist",
       })
-    } else {
-      // If course progress exists, check if the subsection is already completed
-      if (courseProgress.completedVideos.includes(subsectionId)) {
-        return res.status(400).json({ error: "Subsection already completed" })
-      }
-
-      // Push the subsection into the completedVideos array
-      courseProgress.completedVideos.push(subsectionId)
     }
-
-    // Save the updated course progress
-    await courseProgress.save()
+    if (outcome === "already_completed") {
+      return res.status(400).json({ error: "Subsection already completed" })
+    }
 
     return res.status(200).json({ message: "Course progress updated" })
   } catch (error) {

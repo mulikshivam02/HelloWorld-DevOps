@@ -8,6 +8,7 @@ const Course = require("../modules/course/models/Course")
 const Section = require("../modules/course/models/Section")
 const SubSection = require("../modules/course/models/Subsection")
 const CourseProgress = require("../modules/enrollment/models/CourseProgress")
+const Enrollment = require("../modules/enrollment/models/Enrollment")
 const RatingAndReview = require("../modules/review/models/RatingandReview")
 const Certificate = require("../modules/certificate/models/Certificate")
 const OTP = require("../modules/identity/models/OTP")
@@ -68,7 +69,7 @@ async function createSubSection(overrides = {}) {
 }
 
 // Creates a course the way the createCourse controller does (also pushes the course into
-// the instructor's User.courses and the category's courses), plus optional content.
+// the category's courses), plus optional content.
 // `lectures` is an array of sections, each an array of lecture durations in seconds.
 async function createCourse({
   instructor,
@@ -108,26 +109,21 @@ async function createCourse({
     courseContent: sections.map((s) => s._id),
     ...overrides,
   })
-  await User.updateOne({ _id: instructor._id }, { $push: { courses: course._id } })
   await Category.updateOne({ _id: category._id }, { $push: { courses: course._id } })
 
   return { course, instructor, category, sections, subSections }
 }
 
-// Enrolls a student the way the legacy payment flow does: Course.studentsEnroled,
-// a CourseProgress document, and User.courses / User.courseProgress.
-async function enroll(student, course, { completedVideos = [] } = {}) {
-  await Course.updateOne({ _id: course._id }, { $push: { studentsEnroled: student._id } })
-  const progress = await CourseProgress.create({
+// Enrolls a student the way the app does since Phase 0: an Enrollment (the source of
+// truth), a CourseProgress record, and the legacy Course.studentsEnroled copy.
+async function enroll(student, course, { completedVideos = [], orderId = null } = {}) {
+  await Enrollment.create({ userId: student._id, courseId: course._id, orderId })
+  await Course.updateOne({ _id: course._id }, { $addToSet: { studentsEnroled: student._id } })
+  return CourseProgress.create({
     courseID: course._id,
     userId: student._id,
     completedVideos,
   })
-  await User.updateOne(
-    { _id: student._id },
-    { $push: { courses: course._id, courseProgress: progress._id } }
-  )
-  return progress
 }
 
 async function createReview({ user, course, rating = 4, review = "Great course" }) {

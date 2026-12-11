@@ -4,10 +4,18 @@ const Course = require("./models/Course")
 
 const CONSUMER = "course"
 
-// A deleted student is removed from the courses they were enrolled in.
-events.subscribe("user.deleted", CONSUMER, async ({ data }) => {
-  await Course.updateMany(
-    { studentsEnroled: data.userId },
+// Course.studentsEnroled is a legacy copy of the enrollments, still written in Phase 0
+// (expand/contract) and dropped in Phase 5. Nothing reads it for access decisions.
+events.subscribe("enrollment.created", CONSUMER, async ({ data }) => {
+  await Course.updateOne(
+    { _id: data.courseId },
+    { $addToSet: { studentsEnroled: data.userId } }
+  )
+})
+
+events.subscribe("enrollment.revoked", CONSUMER, async ({ data }) => {
+  await Course.updateOne(
+    { _id: data.courseId },
     { $pull: { studentsEnroled: data.userId } }
   )
 })

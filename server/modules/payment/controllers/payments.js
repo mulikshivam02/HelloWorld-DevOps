@@ -1,9 +1,7 @@
 const { instance } = require("../razorpay")
 const Course = require("../../course/models/Course")
 const crypto = require("crypto")
-const User = require("../../identity/models/User")
-const mongoose = require("mongoose")
-const CourseProgress = require("../../enrollment/models/CourseProgress")
+const enrollmentService = require("../../enrollment/service")
 const events = require("../../../lib/events")
 
 // Razorpay order notes hold at most 256 characters per value; ten 24-character course
@@ -48,8 +46,7 @@ exports.capturePayment = async (req, res) => {
       }
 
       // Check if the user is already enrolled in the course
-      const uid = new mongoose.Types.ObjectId(userId)
-      if (course.studentsEnroled.includes(uid)) {
+      if (await enrollmentService.isEnrolled(userId, course._id)) {
         return res
           .status(200)
           .json({ success: false, message: "Student is already Enrolled" })
@@ -135,21 +132,18 @@ exports.verifyPayment = async (req, res) => {
     return res.status(404).json({ success: false, message: "Course not found" })
   }
 
-  const newlyEnrolled = await enrollStudents(courses, userId)
+  // Idempotent: the enrollment module creates each enrollment once and publishes
+  // enrollment.created for it (the notification module then sends the enrollment email).
+  const newlyEnrolled = await enrollmentService.enroll({
+    userId,
+    courseIds: courses.map((course) => String(course._id)),
+    orderId: razorpay_order_id,
+  })
 
-  // The notification module sends one enrollment email per new course and one receipt.
-  // Replaying a verification enrolls nobody new and publishes nothing, so it sends no
-  // more email. (Until there is an Order record, Phase 4b, "first enrollment" is how a
-  // captured payment is told apart from a replay.)
+  // One receipt per payment. Replaying a verification enrolls nobody new and publishes
+  // nothing, so it sends no more email. (Until there is an Order record, Phase 4b,
+  // "first enrollment" is how a captured payment is told apart from a replay.)
   if (newlyEnrolled.length > 0) {
-    for (const course of newlyEnrolled) {
-      // Published here until enrollment moves into the enrollment module (next commit).
-      events.publish(
-        "enrollment.created",
-        { userId: String(userId), courseId: String(course._id), orderId: razorpay_order_id },
-        { producer: "payment" }
-      )
-    }
     events.publish(
       "payment.captured",
       {
@@ -188,30 +182,4 @@ exports.sendPaymentSuccessEmail = async (req, res) => {
   }
 
   return res.status(200).json({ success: true, message: "Payment receipt sent" })
-}
-
-// Enrolls the student in each course. Idempotent: enrolling twice changes nothing.
-// Returns the courses the student was not already enrolled in.
-const enrollStudents = async (courses, userId) => {
-  const newlyEnrolled = []
-  for (const course of courses) {
-    const { modifiedCount } = await Course.updateOne(
-      { _id: course._id },
-      { $addToSet: { studentsEnroled: userId } }
-    )
-
-    const courseProgress = await CourseProgress.findOneAndUpdate(
-      { courseID: course._id, userId },
-      { $setOnInsert: { completedVideos: [] } },
-      { upsert: true, new: true }
-    )
-
-    await User.updateOne(
-      { _id: userId },
-      { $addToSet: { courses: course._id, courseProgress: courseProgress._id } }
-    )
-
-    if (modifiedCount === 1) newlyEnrolled.push(course)
-  }
-  return newlyEnrolled
 }

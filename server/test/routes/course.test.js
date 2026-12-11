@@ -7,6 +7,7 @@ const Course = require("../../modules/course/models/Course")
 const Category = require("../../modules/course/models/Category")
 const Section = require("../../modules/course/models/Section")
 const SubSection = require("../../modules/course/models/Subsection")
+const Enrollment = require("../../modules/enrollment/models/Enrollment")
 const { api, bearer } = require("../helpers")
 const {
   createStudent,
@@ -38,7 +39,7 @@ describe("POST /api/v1/course/createCourse", () => {
     ...overrides,
   })
 
-  it("200 creates a Draft course and links it to the instructor and category", async () => {
+  it("200 creates a Draft course and links it to the category", async () => {
     const instructor = await createInstructor()
     const category = await createCategory()
     const res = await submit(instructor, fields(category))
@@ -59,8 +60,10 @@ describe("POST /api/v1/course/createCourse", () => {
       },
     })
     const courseId = res.body.data._id
-    expect((await User.findById(instructor._id)).courses.map(String)).toContain(courseId)
     expect((await Category.findById(category._id)).courses.map(String)).toContain(courseId)
+    // The legacy instructor User.courses array is no longer written (courses are found
+    // by Course.instructor).
+    expect((await User.findById(instructor._id)).courses).toHaveLength(0)
     expect(cloudinary.uploader.upload).toHaveBeenCalledTimes(1)
   })
 
@@ -407,7 +410,7 @@ describe("DELETE /api/v1/course/deleteCourse", () => {
     const stored = await Course.findById(course._id)
     expect(stored.status).toBe("Archived")
     expect(await SubSection.countDocuments({ _id: subSections[0]._id })).toBe(1)
-    expect((await User.findById(student._id)).courses.map(String)).toEqual([String(course._id)])
+    expect(await Enrollment.exists({ userId: student._id, courseId: course._id, status: "active" })).toBeTruthy()
 
     // Hidden from the catalog...
     const catalog = await api().get("/api/v1/course/getAllCourses")

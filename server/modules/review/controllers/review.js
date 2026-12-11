@@ -1,5 +1,6 @@
 const RatingAndReview = require("../models/RatingandReview")
 const Course = require("../../course/models/Course")
+const enrollmentService = require("../../enrollment/service")
 const mongoose = require("mongoose")
 
 // Create a new rating and review
@@ -9,13 +10,7 @@ exports.createRating = async (req, res) => {
     const { rating, review, courseId } = req.body
 
     // Check if the user is enrolled in the course
-
-    const courseDetails = await Course.findOne({
-      _id: courseId,
-      studentsEnroled: { $elemMatch: { $eq: userId } },
-    })
-
-    if (!courseDetails) {
+    if (!(await enrollmentService.isEnrolled(userId, courseId))) {
       return res.status(404).json({
         success: false,
         message: "Student is not enrolled in this course",
@@ -49,7 +44,6 @@ exports.createRating = async (req, res) => {
         ratingAndReviews: ratingReview,
       },
     })
-    await courseDetails.save()
 
     return res.status(201).json({
       success: true,

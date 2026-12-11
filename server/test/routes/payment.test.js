@@ -5,7 +5,8 @@ const Razorpay = require("razorpay")
 const User = require("../../modules/identity/models/User")
 const Course = require("../../modules/course/models/Course")
 const CourseProgress = require("../../modules/enrollment/models/CourseProgress")
-const { api, bearer, sentMails } = require("../helpers")
+const Enrollment = require("../../modules/enrollment/models/Enrollment")
+const { api, bearer, sentMails, flushEvents } = require("../helpers")
 const { createStudent, createInstructor, createCourse, enroll } = require("../factories")
 
 const sign = (orderId, paymentId) =>
@@ -127,6 +128,9 @@ describe("POST /api/v1/payment/capturePayment", () => {
 })
 
 describe("POST /api/v1/payment/verifyPayment", () => {
+  const enrolledCourseIds = async (student) =>
+    (await Enrollment.find({ userId: student._id, status: "active" })).map((e) => String(e.courseId))
+
   it("200 enrolls the student after a valid signature and emails enrollment + receipt", async () => {
     const student = await createStudent()
     const { course } = await createCourse({ price: 499 })
@@ -136,10 +140,8 @@ describe("POST /api/v1/payment/verifyPayment", () => {
 
     expect(res.status).toBe(200)
     expect(res.body).toEqual({ success: true, message: "Payment Verified" })
-    expect((await Course.findById(course._id)).studentsEnroled.map(String)).toEqual([String(student._id)])
-    const user = await User.findById(student._id)
-    expect(user.courses.map(String)).toEqual([String(course._id)])
-    expect(user.courseProgress).toHaveLength(1)
+    const enrollment = await Enrollment.findOne({ userId: student._id, courseId: course._id })
+    expect(enrollment).toMatchObject({ status: "active", orderId: order.id })
     expect(await CourseProgress.countDocuments({ userId: student._id, courseID: course._id })).toBe(1)
 
     // Emails are sent by independent listeners, so their order is not guaranteed.
@@ -152,6 +154,20 @@ describe("POST /api/v1/payment/verifyPayment", () => {
     // The receipt amount comes from the Razorpay order (in paise), not from the client.
     expect(receipt.html).toContain("499")
     expect(receipt.html).toContain(order.id)
+  })
+
+  it("keeps writing the legacy Course.studentsEnroled copy, but no longer User.courses", async () => {
+    const student = await createStudent()
+    const { course } = await createCourse()
+    const order = await capture(student, [course])
+
+    await verify(student, verifyBody(order, [course]))
+    await flushEvents()
+
+    expect((await Course.findById(course._id)).studentsEnroled.map(String)).toEqual([String(student._id)])
+    const user = await User.findById(student._id)
+    expect(user.courses).toHaveLength(0)
+    expect(user.courseProgress).toHaveLength(0)
   })
 
   it("200 success:false when a field is missing", async () => {
@@ -168,7 +184,7 @@ describe("POST /api/v1/payment/verifyPayment", () => {
     const res = await verify(student, { ...verifyBody(order, [course]), razorpay_signature: "0".repeat(64) })
     expect(res.status).toBe(200)
     expect(res.body).toEqual({ success: false, message: "Payment Failed" })
-    expect((await Course.findById(course._id)).studentsEnroled).toHaveLength(0)
+    expect(await enrolledCourseIds(student)).toEqual([])
   })
 
   it("is idempotent: replaying the same verification enrolls and emails once (§1.6)", async () => {
@@ -182,12 +198,10 @@ describe("POST /api/v1/payment/verifyPayment", () => {
 
     expect(first.body).toEqual({ success: true, message: "Payment Verified" })
     expect(second.body).toEqual({ success: true, message: "Payment Verified" })
-    expect((await Course.findById(course._id)).studentsEnroled).toHaveLength(1)
+    expect(await Enrollment.countDocuments({ userId: student._id, courseId: course._id })).toBe(1)
     expect(await CourseProgress.countDocuments({ userId: student._id, courseID: course._id })).toBe(1)
-    const user = await User.findById(student._id)
-    expect(user.courses).toHaveLength(1)
-    expect(user.courseProgress).toHaveLength(1)
     expect(await sentMails()).toHaveLength(2)
+    expect((await Course.findById(course._id)).studentsEnroled).toHaveLength(1)
   })
 
   it("enrolls the courses that were paid for, ignoring the courses the client lists", async () => {
@@ -199,8 +213,7 @@ describe("POST /api/v1/payment/verifyPayment", () => {
     const res = await verify(student, verifyBody(order, [expensive]))
 
     expect(res.body).toEqual({ success: true, message: "Payment Verified" })
-    expect((await Course.findById(cheap._id)).studentsEnroled.map(String)).toEqual([String(student._id)])
-    expect((await Course.findById(expensive._id)).studentsEnroled).toHaveLength(0)
+    expect(await enrolledCourseIds(student)).toEqual([String(cheap._id)])
   })
 
   it("200 success:false when the order was created for another user", async () => {
@@ -212,7 +225,8 @@ describe("POST /api/v1/payment/verifyPayment", () => {
     const res = await verify(other, verifyBody(order, [course]))
 
     expect(res.body).toEqual({ success: false, message: "Payment Failed" })
-    expect((await Course.findById(course._id)).studentsEnroled).toHaveLength(0)
+    expect(await enrolledCourseIds(other)).toEqual([])
+    expect(await enrolledCourseIds(buyer)).toEqual([])
   })
 
   it("404 with a single JSON reply when a paid course no longer exists (§1.6)", async () => {
@@ -225,7 +239,7 @@ describe("POST /api/v1/payment/verifyPayment", () => {
 
     expect(res.status).toBe(404)
     expect(res.body).toEqual({ success: false, message: "Course not found" })
-    expect((await User.findById(student._id)).courses).toHaveLength(0)
+    expect(await enrolledCourseIds(student)).toEqual([])
   })
 })
 

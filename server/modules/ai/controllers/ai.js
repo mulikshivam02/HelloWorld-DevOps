@@ -7,6 +7,7 @@ const { GoogleGenAI, createUserContent, createPartFromUri } = require("@google/g
 const Course = require("../../course/models/Course")
 const Section = require("../../course/models/Section")
 const SubSection = require("../../course/models/Subsection")
+const enrollmentService = require("../../enrollment/service")
 
 const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash-lite"
 const MAX_VIDEO_BYTES = 2 * 1024 * 1024 * 1024
@@ -123,7 +124,7 @@ exports.summarizeVideo = async (req, res) => {
     }
 
     const [course, subSection] = await Promise.all([
-      Course.findById(courseId).select("courseName studentsEnroled courseContent"),
+      Course.findById(courseId).select("courseName courseContent"),
       SubSection.findById(subSectionId).select("title description videoUrl"),
     ])
 
@@ -134,11 +135,7 @@ exports.summarizeVideo = async (req, res) => {
       })
     }
 
-    const isEnrolled = course.studentsEnroled.some(
-      (studentId) => studentId.toString() === userId.toString()
-    )
-
-    if (!isEnrolled) {
+    if (!(await enrollmentService.isEnrolled(userId, courseId))) {
       return res.status(403).json({
         success: false,
         message: "You are not enrolled in this course",
