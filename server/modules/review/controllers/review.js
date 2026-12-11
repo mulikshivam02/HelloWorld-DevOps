@@ -1,7 +1,17 @@
 const RatingAndReview = require("../models/RatingandReview")
 const courseService = require("../../course/service")
 const enrollmentService = require("../../enrollment/service")
+const events = require("../../../lib/events")
 const mongoose = require("mongoose")
+
+// { ratingAvg, ratingCount } over all reviews of the course
+async function ratingSummary(courseId) {
+  const [result] = await RatingAndReview.aggregate([
+    { $match: { course: new mongoose.Types.ObjectId(String(courseId)) } },
+    { $group: { _id: null, ratingAvg: { $avg: "$rating" }, ratingCount: { $sum: 1 } } },
+  ])
+  return { ratingAvg: result?.ratingAvg ?? 0, ratingCount: result?.ratingCount ?? 0 }
+}
 
 // Create a new rating and review
 exports.createRating = async (req, res) => {
@@ -40,6 +50,14 @@ exports.createRating = async (req, res) => {
 
     // Keep the course's legacy review list in step (removed in Phase 4a)
     await courseService.addLegacyReviewRef(courseId, ratingReview._id)
+
+    // The course module stores ratingAvg / ratingCount from this event
+    const { ratingAvg, ratingCount } = await ratingSummary(courseId)
+    events.publish(
+      "rating.summary_changed",
+      { courseId: String(courseId), ratingAvg, ratingCount },
+      { producer: "review" }
+    )
 
     return res.status(201).json({
       success: true,

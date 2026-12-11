@@ -12,6 +12,8 @@
 //  - adds students found only in User.courses to Course.studentsEnroled (the legacy
 //    roster is still written in Phase 0);
 //  - skips (and counts) references to users or courses that no longer exist;
+//  - sets the expand fields on every course: enrolledCount (active enrollments),
+//    ratingAvg and ratingCount (from ratingandreviews);
 //  - creates the indexes the app's models declare.
 // Instructors' User.courses lists the courses they wrote, not enrollments, so only
 // Student accounts are read. It prints counts only: never names, emails or ids.
@@ -36,6 +38,7 @@ async function run({ db, dryRun = true, log = console.log, now = () => new Date(
     duplicateProgressRemoved: 0,
     progressCreated: 0,
     rosterEntriesAdded: 0,
+    courseCountersUpdated: 0,
   }
 
   // 1. Legacy enrollment pairs
@@ -109,11 +112,19 @@ async function run({ db, dryRun = true, log = console.log, now = () => new Date(
   }
 
   // 4. Enrollments, progress records and the legacy roster
-  const existingEnrollments = new Set(
-    (await enrollments.find({}, { projection: { userId: 1, courseId: 1 } }).toArray()).map((e) =>
-      key(e.userId, e.courseId)
-    )
-  )
+  const enrollmentDocs = await enrollments
+    .find({}, { projection: { userId: 1, courseId: 1, status: 1 } })
+    .toArray()
+  const existingEnrollments = new Set(enrollmentDocs.map((e) => key(e.userId, e.courseId)))
+  // (courseId, userId) of every enrollment that is active after this run
+  const activeEnrollments = new Map()
+  for (const e of enrollmentDocs) {
+    if (e.status === "active") activeEnrollments.set(key(e.userId, e.courseId), e.courseId)
+  }
+  for (const pair of valid) {
+    const k = key(pair.userId, pair.courseId)
+    if (!existingEnrollments.has(k)) activeEnrollments.set(k, pair.courseId)
+  }
   const progressByPair = new Map()
   for (const p of await progress
     .find({}, { projection: { userId: 1, courseID: 1 } })
@@ -176,12 +187,46 @@ async function run({ db, dryRun = true, log = console.log, now = () => new Date(
   report.progressCreated = progressWrites.length
   report.rosterEntriesAdded = rosterWrites.length
 
+  // 5. Expand fields on every course: enrolledCount, ratingAvg, ratingCount
+  const enrolledByCourse = new Map()
+  for (const courseId of activeEnrollments.values()) {
+    enrolledByCourse.set(String(courseId), (enrolledByCourse.get(String(courseId)) || 0) + 1)
+  }
+  const ratingsByCourse = new Map(
+    (
+      await db
+        .collection("ratingandreviews")
+        .aggregate([
+          { $group: { _id: "$course", ratingAvg: { $avg: "$rating" }, ratingCount: { $sum: 1 } } },
+        ])
+        .toArray()
+    ).map((r) => [String(r._id), r])
+  )
+  const counterWrites = []
+  for await (const course of courses.find(
+    {},
+    { projection: { enrolledCount: 1, ratingAvg: 1, ratingCount: 1 } }
+  )) {
+    const id = String(course._id)
+    const rating = ratingsByCourse.get(id)
+    const desired = {
+      enrolledCount: enrolledByCourse.get(id) || 0,
+      ratingAvg: rating ? rating.ratingAvg : 0,
+      ratingCount: rating ? rating.ratingCount : 0,
+    }
+    if (Object.entries(desired).some(([field, value]) => course[field] !== value)) {
+      counterWrites.push({ updateOne: { filter: { _id: course._id }, update: { $set: desired } } })
+    }
+  }
+  report.courseCountersUpdated = counterWrites.length
+
   if (!dryRun) {
     if (enrollmentWrites.length) await enrollments.bulkWrite(enrollmentWrites, { ordered: false })
     if (progressWrites.length) await progress.bulkWrite(progressWrites, { ordered: false })
     if (rosterWrites.length) await courses.bulkWrite(rosterWrites, { ordered: false })
+    if (counterWrites.length) await courses.bulkWrite(counterWrites, { ordered: false })
 
-    // 5. The indexes the models declare (after the duplicate merge)
+    // 6. The indexes the models declare (after the duplicate merge)
     await enrollments.createIndex({ userId: 1, courseId: 1 }, { unique: true })
     await enrollments.createIndex({ courseId: 1, status: 1 })
     await progress.createIndex({ userId: 1, courseID: 1 }, { unique: true })

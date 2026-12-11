@@ -16,7 +16,13 @@ import { ACCOUNT_TYPE } from "../../../utils/constants"
 //   "Certificate of completion",
 // ]
 
-function CourseDetailsCard({ course, setConfirmationModal, handleBuyCourse }) {
+// isEnrolled comes from GET /enrollment/me/:courseId (see pages/CourseDetails.jsx).
+function CourseDetailsCard({
+  course,
+  isEnrolled = false,
+  setConfirmationModal,
+  handleBuyCourse,
+}) {
   const { user } = useSelector((state) => state.profile)
   const { token } = useSelector((state) => state.auth)
   const navigate = useNavigate()
@@ -52,7 +58,7 @@ function CourseDetailsCard({ course, setConfirmationModal, handleBuyCourse }) {
     })
   }
 
-  // console.log("Student already enrolled ", course?.studentsEnroled, user?._id)
+  const enrolled = Boolean(user && isEnrolled)
 
   return (
     <>
@@ -74,16 +80,14 @@ function CourseDetailsCard({ course, setConfirmationModal, handleBuyCourse }) {
             <button
               className="yellowButton"
               onClick={
-                user && course?.studentsEnroled.includes(user?._id)
+                enrolled
                   ? () => navigate("/dashboard/enrolled-courses")
                   : handleBuyCourse
               }
             >
-              {user && course?.studentsEnroled.includes(user?._id)
-                ? "Go To Course"
-                : "Buy Now"}
+              {enrolled ? "Go To Course" : "Buy Now"}
             </button>
-            {(!user || !course?.studentsEnroled.includes(user?._id)) && (
+            {!enrolled && (
               <button onClick={handleAddToCart} className="blackButton">
                 Add to Cart
               </button>

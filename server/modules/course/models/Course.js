@@ -56,6 +56,13 @@ const coursesSchema = new mongoose.Schema({
     enum: ["Draft", "Published", "Archived"],
   },
   createdAt: { type: Date, default: Date.now },
+  // Expand fields (plan Phase 0, §8): maintained by the course module's listeners
+  // (enrollment.created/revoked, rating.summary_changed) and backfilled by
+  // scripts/migrations/phase-0-enrollments.js. Clients use these instead of
+  // studentsEnroled.length / ratingAndReviews, which are removed in Phase 5.
+  enrolledCount: { type: Number, default: 0 },
+  ratingAvg: { type: Number, default: 0 },
+  ratingCount: { type: Number, default: 0 },
 })
 
 // Export the Courses model

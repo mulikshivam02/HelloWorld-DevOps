@@ -234,7 +234,18 @@ describe("GET /api/v1/course/getAllCourses", () => {
     expect(res.body.data).toHaveLength(1)
     const [listed] = res.body.data
     expect(Object.keys(listed).sort()).toEqual(
-      ["_id", "courseName", "instructor", "price", "ratingAndReviews", "thumbnail"].sort()
+      [
+        "_id",
+        "courseName",
+        "instructor",
+        "price",
+        "ratingAndReviews",
+        "thumbnail",
+        // Phase 0 expand fields
+        "enrolledCount",
+        "ratingAvg",
+        "ratingCount",
+      ].sort()
     )
     expect(listed._id).toBe(String(course._id))
   })

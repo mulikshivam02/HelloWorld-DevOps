@@ -244,6 +244,9 @@ exports.getAllCourses = async (req, res) => {
         instructor: true,
         ratingAndReviews: true,
         studentsEnrolled: true,
+        enrolledCount: true,
+        ratingAvg: true,
+        ratingCount: true,
       }
     )
       .populate({ path: "instructor", select: PUBLIC_INSTRUCTOR_FIELDS })

@@ -253,7 +253,7 @@ Effort figures are rough, for one developer.
 - [x] **Introduce the `enrollments` collection now** (enrollment module), backfilled from `Course.studentsEnroled ∪ User.courses`
       (`scripts/migrations/phase-0-enrollments.js`, idempotent, `--dry-run`). All enrollment reads use it.
       Stop reading and writing `User.courses` / `User.courseProgress` (leave the data in place until Phase 5). Keep writing `Course.studentsEnroled` for now.
-- [ ] Expand fields: add `enrolledCount`, `ratingAvg`, `ratingCount` to course responses; add `GET /api/v1/enrollment/me/:courseId`.
+- [x] Expand fields: add `enrolledCount`, `ratingAvg`, `ratingCount` to course responses; add `GET /api/v1/enrollment/me/:courseId`.
       Ship the frontend changes from §8 except the payment polling and AI polling.
 - [x] In-process event bus (`server/lib/events.js`): every `mailSender` call moves into notification module listeners.
       Remove the OTP pre-save email hook; emit `otp.requested` explicitly.

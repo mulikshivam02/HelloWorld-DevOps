@@ -6,7 +6,13 @@ const User = require("../../modules/identity/models/User")
 const Enrollment = require("../../modules/enrollment/models/Enrollment")
 const CourseProgress = require("../../modules/enrollment/models/CourseProgress")
 const { run } = require("../../../scripts/migrations/phase-0-enrollments")
-const { createStudent, createInstructor, createCourse, createSubSection } = require("../factories")
+const {
+  createStudent,
+  createInstructor,
+  createCourse,
+  createSubSection,
+  createReview,
+} = require("../factories")
 
 const silent = () => {}
 const oid = () => new mongoose.Types.ObjectId()
@@ -49,6 +55,10 @@ async function seedLegacyData() {
     completedVideos: [v1._id, v2._id],
   })
 
+  // Two reviews of course A (ratingAvg 4.5, ratingCount 2), none of course B.
+  await createReview({ user: s1, course: a, rating: 4 })
+  await createReview({ user: s2, course: a, rating: 5 })
+
   return { a, b, s1, s2, s3, instructor, v1, v2, olderProgressId: older.insertedId }
 }
 
@@ -76,6 +86,7 @@ describe("scripts/migrations/phase-0-enrollments", () => {
       duplicateProgressRemoved: 1,
       progressCreated: 2,
       rosterEntriesAdded: 1,
+      courseCountersUpdated: 2,
     })
     expect(await Enrollment.countDocuments()).toBe(before.enrollments)
     expect(await CourseProgress.countDocuments()).toBe(before.progress)
@@ -105,6 +116,18 @@ describe("scripts/migrations/phase-0-enrollments", () => {
     // s3 was only in User.courses: added to the legacy roster.
     expect((await Course.findById(b._id)).studentsEnroled.map(String)).toEqual([String(s3._id)])
 
+    // Expand fields backfilled.
+    expect(await Course.findById(a._id).lean()).toMatchObject({
+      enrolledCount: 2,
+      ratingAvg: 4.5,
+      ratingCount: 2,
+    })
+    expect(await Course.findById(b._id).lean()).toMatchObject({
+      enrolledCount: 1,
+      ratingAvg: 0,
+      ratingCount: 0,
+    })
+
     // The unique indexes exist now.
     const progressIndexes = await CourseProgress.collection.indexes()
     expect(progressIndexes.find((i) => i.name === "userId_1_courseID_1")).toMatchObject({ unique: true })
@@ -117,6 +140,7 @@ describe("scripts/migrations/phase-0-enrollments", () => {
       duplicateProgressRemoved: 0,
       progressCreated: 0,
       rosterEntriesAdded: 0,
+      courseCountersUpdated: 0,
     })
     expect(await Enrollment.countDocuments()).toBe(3)
   })
