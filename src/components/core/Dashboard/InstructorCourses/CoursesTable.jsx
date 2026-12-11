@@ -6,7 +6,7 @@ import "react-super-responsive-table/dist/SuperResponsiveTableStyle.css"
 import { useState } from "react"
 import { FaCheck } from "react-icons/fa"
 import { FiEdit2 } from "react-icons/fi"
-import { HiClock } from "react-icons/hi"
+import { HiArchive, HiClock } from "react-icons/hi"
 import { RiDeleteBin6Line } from "react-icons/ri"
 import { useNavigate } from "react-router-dom"
 
@@ -99,6 +99,14 @@ export default function CoursesTable({ courses, setCourses }) {
                         <HiClock size={14} />
                         Drafted
                       </p>
+                    ) : course.status === COURSE_STATUS.ARCHIVED ? (
+                      <p
+                        className="flex w-fit flex-row items-center gap-2 rounded-full bg-richblack-700 px-2 py-[2px] text-[12px] font-medium text-richblack-300"
+                        title="Hidden from the catalog. Enrolled students keep access."
+                      >
+                        <HiArchive size={14} />
+                        Archived
+                      </p>
                     ) : (
                       <p className="flex w-fit flex-row items-center gap-2 rounded-full bg-richblack-700 px-2 py-[2px] text-[12px] font-medium text-yellow-100">
                         <div className="flex h-3 w-3 items-center justify-center rounded-full bg-yellow-100 text-richblack-700">
@@ -132,7 +140,7 @@ export default function CoursesTable({ courses, setCourses }) {
                       setConfirmationModal({
                         text1: "Do you want to delete this course?",
                         text2:
-                          "All the data related to this course will be deleted",
+                          "All the data related to this course will be deleted. A course with enrolled students is archived instead, and they keep access.",
                         btn1Text: !loading ? "Delete" : "Loading...  ",
                         btn2Text: "Cancel",
                         btn1Handler: !loading

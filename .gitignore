@@ -26,3 +26,15 @@ pnpm-lock.yaml
 
 .env
 server/.env
+
+# Database dumps contain real personal data: never commit them.
+mongo-backup*/
+
+# Environment files hold secrets; only the placeholder examples are tracked.
+.env.*
+*.env
+!.env.example
+!**/.env.example
+
+# MongoDB binaries downloaded for the backend tests in CI
+.mongodb-binaries/

@@ -23,6 +23,8 @@ services:
     environment:
       - MONGODB_URL=mongodb://mongodb:27017/test
       - PORT=4000
+      # The frontend (localhost:3000) calls the API cross-origin; CORS only allows CLIENT_URL.
+      - CLIENT_URL=http://localhost:3000
     ports:
       - "4000:4000"
     depends_on:

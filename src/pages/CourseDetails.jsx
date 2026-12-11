@@ -12,8 +12,9 @@ import CourseAccordionBar from "../components/core/Course/CourseAccordionBar"
 import CourseDetailsCard from "../components/core/Course/CourseDetailsCard"
 import { formatDate } from "../services/formatDate"
 import { fetchCourseDetails } from "../services/operations/courseDetailsAPI"
+import { getEnrollmentStatus } from "../services/operations/enrollmentAPI"
 import { BuyCourse } from "../services/operations/studentFeaturesAPI"
-import GetAvgRating from "../utils/avgRating"
+import { roundRating } from "../utils/avgRating"
 import Error from "./Error"
 
 function CourseDetails() {
@@ -44,15 +45,21 @@ function CourseDetails() {
     })()
   }, [courseId])
 
-  // console.log("response: ", response)
-
-  // Calculating Avg Review count
-  const [avgReviewCount, setAvgReviewCount] = useState(0)
+  // Whether the logged-in user is already enrolled (asked from the enrollment API)
+  const [isEnrolled, setIsEnrolled] = useState(false)
   useEffect(() => {
-    const count = GetAvgRating(response?.data?.courseDetails.ratingAndReviews)
-    setAvgReviewCount(count)
-  }, [response])
-  // console.log("avgReviewCount: ", avgReviewCount)
+    let cancelled = false
+    ;(async () => {
+      const status = await getEnrollmentStatus(courseId, token)
+      if (!cancelled) setIsEnrolled(Boolean(status?.enrolled))
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [courseId, token])
+
+  // Average rating, stored on the course by the backend
+  const avgReviewCount = roundRating(response?.data?.courseDetails?.ratingAvg)
 
   // // Collapse all
   // const [collapse, setCollapse] = useState("")
@@ -95,9 +102,9 @@ function CourseDetails() {
     price,
     whatYouWillLearn,
     courseContent,
-    ratingAndReviews,
     instructor,
-    studentsEnroled,
+    enrolledCount = 0,
+    ratingCount = 0,
     createdAt,
   } = response.data?.courseDetails
 
@@ -151,8 +158,8 @@ function CourseDetails() {
               <div className="text-md flex flex-wrap items-center gap-2">
                 <span className="text-yellow-25">{avgReviewCount}</span>
                 <RatingStars Review_Count={avgReviewCount} Star_Size={24} />
-                <span>{`(${ratingAndReviews.length} reviews)`}</span>
-                <span>{`${studentsEnroled.length} students enrolled`}</span>
+                <span>{`(${ratingCount} reviews)`}</span>
+                <span>{`${enrolledCount} students enrolled`}</span>
               </div>
               <div>
                 <p className="">
@@ -184,6 +191,7 @@ function CourseDetails() {
           <div className="right-[1rem] top-[60px] mx-auto hidden min-h-[600px] w-1/3 max-w-[410px] translate-y-24 md:translate-y-0 lg:absolute  lg:block">
             <CourseDetailsCard
               course={response?.data?.courseDetails}
+              isEnrolled={isEnrolled}
               setConfirmationModal={setConfirmationModal}
               handleBuyCourse={handleBuyCourse}
             />
