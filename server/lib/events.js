@@ -6,6 +6,8 @@
 // them). A failing listener is logged and does not affect the producer or other
 // listeners. flush() waits for all running listeners (tests, graceful shutdown).
 const { randomUUID } = require("crypto")
+const logger = require("./logger")
+const { getRequestId } = require("./requestContext")
 
 // type -> Map(consumer -> handler)
 const subscriptions = new Map()
@@ -19,7 +21,8 @@ function subscribe(type, consumer, handler) {
   subscriptions.get(type).set(consumer, handler)
 }
 
-function publish(type, data, { producer, correlationId = null } = {}) {
+// correlationId defaults to the id of the request being handled (x-request-id).
+function publish(type, data, { producer, correlationId = getRequestId() } = {}) {
   const event = {
     id: randomUUID(),
     type,
@@ -33,7 +36,10 @@ function publish(type, data, { producer, correlationId = null } = {}) {
     const run = Promise.resolve()
       .then(() => handler(event))
       .catch((error) => {
-        console.error(`[events] ${consumer} failed to handle ${type} (${event.id}):`, error)
+        logger.error(
+          { err: error, consumer, eventType: type, eventId: event.id },
+          "Event listener failed"
+        )
       })
       .finally(() => running.delete(run))
     running.add(run)

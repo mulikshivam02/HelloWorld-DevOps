@@ -3,6 +3,7 @@ const User = require("../models/User")
 const events = require("../../../lib/events")
 const { uploadImageToCloudinary } = require("../../../lib/imageUploader")
 const mongoose = require("mongoose")
+const logger = require("../../../lib/logger")
 // Method for updating a profile
 exports.updateProfile = async (req, res) => {
   try {
@@ -46,7 +47,7 @@ exports.updateProfile = async (req, res) => {
       updatedUserDetails,
     })
   } catch (error) {
-    console.log(error)
+    logger.error({ err: error }, "Request failed")
     return res.status(500).json({
       success: false,
       error: error.message,
@@ -57,7 +58,6 @@ exports.updateProfile = async (req, res) => {
 exports.deleteAccount = async (req, res) => {
   try {
     const id = req.user.id
-    console.log(id)
     const user = await User.findById({ _id: id })
     if (!user) {
       return res.status(404).json({
@@ -82,7 +82,7 @@ exports.deleteAccount = async (req, res) => {
       message: "User deleted successfully",
     })
   } catch (error) {
-    console.log(error)
+    logger.error({ err: error }, "Request failed")
     res
       .status(500)
       .json({ success: false, message: "User Cannot be deleted successfully" })
@@ -95,7 +95,6 @@ exports.getAllUserDetails = async (req, res) => {
     const userDetails = await User.findById(id)
       .populate("additionalDetails")
       .exec()
-    console.log(userDetails)
     res.status(200).json({
       success: true,
       message: "User Data fetched successfully",
@@ -119,7 +118,6 @@ exports.updateDisplayPicture = async (req, res) => {
       1000,
       1000
     )
-    console.log(image)
     const updatedProfile = await User.findByIdAndUpdate(
       { _id: userId },
       { image: image.secure_url },

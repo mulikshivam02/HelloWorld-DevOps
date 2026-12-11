@@ -3,6 +3,7 @@ const courseService = require("../../course/service")
 const enrollmentService = require("../../enrollment/service")
 const events = require("../../../lib/events")
 const mongoose = require("mongoose")
+const logger = require("../../../lib/logger")
 
 // { ratingAvg, ratingCount } over all reviews of the course
 async function ratingSummary(courseId) {
@@ -65,7 +66,7 @@ exports.createRating = async (req, res) => {
       ratingReview,
     })
   } catch (error) {
-    console.error(error)
+    logger.error({ err: error }, "Request failed")
     return res.status(500).json({
       success: false,
       message: "Internal server error",
@@ -104,7 +105,7 @@ exports.getAverageRating = async (req, res) => {
     // If no ratings are found, return 0 as the default rating
     return res.status(200).json({ success: true, averageRating: 0 })
   } catch (error) {
-    console.error(error)
+    logger.error({ err: error }, "Request failed")
     return res.status(500).json({
       success: false,
       message: "Failed to retrieve the rating for the course",
@@ -134,7 +135,7 @@ exports.getAllRatingReview = async (req, res) => {
       data: allReviews,
     })
   } catch (error) {
-    console.error(error)
+    logger.error({ err: error }, "Request failed")
     return res.status(500).json({
       success: false,
       message: "Failed to retrieve the rating and review for the course",

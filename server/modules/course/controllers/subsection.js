@@ -2,6 +2,7 @@
 const Section = require("../models/Section")
 const SubSection = require("../models/Subsection")
 const { uploadImageToCloudinary } = require("../../../lib/imageUploader")
+const logger = require("../../../lib/logger")
 const {
   assertSectionOwner,
   assertSubSectionOwner,
@@ -22,14 +23,12 @@ exports.createSubSection = async (req, res) => {
         .json({ success: false, message: "All Fields are Required" })
     }
     await assertSectionOwner(sectionId, req.user.id)
-    console.log(video)
 
     // Upload the video file to Cloudinary
     const uploadDetails = await uploadImageToCloudinary(
       video,
       process.env.FOLDER_NAME
     )
-    console.log(uploadDetails)
     // Create a new sub-section with the necessary information
     const SubSectionDetails = await SubSection.create({
       title: title,
@@ -50,7 +49,7 @@ exports.createSubSection = async (req, res) => {
   } catch (error) {
     if (sendOwnershipError(res, error)) return
     // Handle any errors that may occur during the process
-    console.error("Error creating new sub-section:", error)
+    logger.error({ err: error }, "Error creating new sub-section")
     return res.status(500).json({
       success: false,
       message: "Internal server error",
@@ -96,7 +95,6 @@ exports.updateSubSection = async (req, res) => {
       "subSection"
     )
 
-    console.log("updated section", updatedSection)
 
     return res.json({
       success: true,
@@ -105,7 +103,7 @@ exports.updateSubSection = async (req, res) => {
     })
   } catch (error) {
     if (sendOwnershipError(res, error)) return
-    console.error(error)
+    logger.error({ err: error }, "Request failed")
     return res.status(500).json({
       success: false,
       message: "An error occurred while updating the section",
@@ -145,7 +143,7 @@ exports.deleteSubSection = async (req, res) => {
     })
   } catch (error) {
     if (sendOwnershipError(res, error)) return
-    console.error(error)
+    logger.error({ err: error }, "Request failed")
     return res.status(500).json({
       success: false,
       message: "An error occurred while deleting the SubSection",

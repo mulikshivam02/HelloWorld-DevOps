@@ -26,11 +26,13 @@ spec:
           resources:
             requests: { cpu: 100m, memory: 128Mi }
             limits: { cpu: 500m, memory: 512Mi }
+          # /readyz is 503 while MongoDB is disconnected (pod taken out of the Service);
+          # /healthz only checks that the process serves HTTP (restart if it doesn't).
           readinessProbe:
-            httpGet: { path: /, port: 4000 }
+            httpGet: { path: /readyz, port: 4000 }
             initialDelaySeconds: 10
             periodSeconds: 10
           livenessProbe:
-            httpGet: { path: /, port: 4000 }
+            httpGet: { path: /healthz, port: 4000 }
             initialDelaySeconds: 20
             periodSeconds: 20

@@ -8,6 +8,7 @@ const enrollmentService = require("../../enrollment/service")
 const identityService = require("../../identity/service")
 const Certificate = require("../models/Certificate")
 const { primaryClientUrl } = require("../../../lib/clientUrl")
+const logger = require("../../../lib/logger")
 
 const toTitleCase = (str) =>
   str.replace(/\w\S*/g, (w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
@@ -195,7 +196,7 @@ exports.generateCertificate = async (req, res) => {
 
     doc.end()
   } catch (error) {
-    console.error(error)
+    logger.error({ err: error }, "Request failed")
     return res.status(500).json({ success: false, message: "Could not generate certificate" })
   }
 }
@@ -218,7 +219,7 @@ exports.verifyCertificate = async (req, res) => {
       issuedDate: certificate.issuedDate,
     })
   } catch (error) {
-    console.error(error)
+    logger.error({ err: error }, "Request failed")
     return res.status(500).json({ valid: false, message: "Server error" })
   }
 }

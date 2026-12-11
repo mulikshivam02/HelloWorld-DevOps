@@ -7,6 +7,7 @@ const { uploadImageToCloudinary } = require("../../../lib/imageUploader")
 const enrollmentService = require("../../enrollment/service")
 const { convertSecondsToDuration } = require("../../../lib/secToDuration")
 const { assertCourseOwner, sendOwnershipError } = require("../ownership")
+const logger = require("../../../lib/logger")
 
 // What other users may see of a course's instructor: no email, password hash,
 // reset token or profile PII (CLAUDE.md: no emails from public endpoints).
@@ -40,8 +41,6 @@ exports.createCourse = async (req, res) => {
     const tag = JSON.parse(_tag)
     const instructions = JSON.parse(_instructions)
 
-    console.log("tag", tag)
-    console.log("instructions", instructions)
 
     // Check if any of the required fields are missing
     if (
@@ -85,7 +84,6 @@ exports.createCourse = async (req, res) => {
       thumbnail,
       process.env.FOLDER_NAME
     )
-    console.log(thumbnailImage)
     // Create a new course with the given details
     const newCourse = await Course.create({
       courseName,
@@ -103,7 +101,7 @@ exports.createCourse = async (req, res) => {
     // (The instructor's User.courses is no longer written: courses are looked up by
     // Course.instructor. The legacy array is dropped in Phase 5.)
     // Add the new course to the Categories
-    const categoryDetails2 = await Category.findByIdAndUpdate(
+    await Category.findByIdAndUpdate(
       { _id: category },
       {
         $push: {
@@ -112,7 +110,6 @@ exports.createCourse = async (req, res) => {
       },
       { new: true }
     )
-    console.log("HEREEEEEEEE", categoryDetails2)
     // Return the new course and a success message
     res.status(200).json({
       success: true,
@@ -121,7 +118,7 @@ exports.createCourse = async (req, res) => {
     })
   } catch (error) {
     // Handle any errors that occur during the creation of the course
-    console.error(error)
+    logger.error({ err: error }, "Request failed")
     res.status(500).json({
       success: false,
       message: "Failed to create course",
@@ -182,7 +179,6 @@ exports.editCourse = async (req, res) => {
 
     // If Thumbnail Image is found, update it
     if (req.files) {
-      console.log("thumbnail update")
       const thumbnail = req.files.thumbnailImage
       const thumbnailImage = await uploadImageToCloudinary(
         thumbnail,
@@ -224,7 +220,7 @@ exports.editCourse = async (req, res) => {
       data: updatedCourse,
     })
   } catch (error) {
-    console.error(error)
+    logger.error({ err: error }, "Request failed")
     res.status(500).json({
       success: false,
       message: "Internal server error",
@@ -257,7 +253,7 @@ exports.getAllCourses = async (req, res) => {
       data: allCourses,
     })
   } catch (error) {
-    console.log(error)
+    logger.error({ err: error }, "Request failed")
     return res.status(404).json({
       success: false,
       message: `Can't Fetch Course Data`,
@@ -452,7 +448,7 @@ exports.getInstructorCourses = async (req, res) => {
       data: instructorCourses,
     })
   } catch (error) {
-    console.error(error)
+    logger.error({ err: error }, "Request failed")
     res.status(500).json({
       success: false,
       message: "Failed to retrieve instructor courses",
@@ -507,7 +503,7 @@ exports.deleteCourse = async (req, res) => {
     })
   } catch (error) {
     if (sendOwnershipError(res, error)) return
-    console.error(error)
+    logger.error({ err: error }, "Request failed")
     return res.status(500).json({
       success: false,
       message: "Server error",

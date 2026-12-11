@@ -2,6 +2,7 @@
 // so tests can drive it with supertest. index.js does the bootstrapping.
 const os = require("os")
 const express = require("express")
+const mongoose = require("mongoose")
 const cookieParser = require("cookie-parser")
 const cors = require("cors")
 const fileUpload = require("express-fileupload")
@@ -27,9 +28,24 @@ require("./modules/enrollment/listeners")
 require("./modules/course/listeners")
 
 const { clientOrigins } = require("./lib/clientUrl")
+const { requestId } = require("./lib/requestContext")
+const httpLogger = require("./lib/httpLogger")
+const logger = require("./lib/logger")
 
 function createApp() {
 	const app = express()
+
+	// Request id (x-request-id, echoed back) and one JSON access-log line per request
+	app.use(requestId)
+	app.use(httpLogger)
+
+	// Probes (k8s): liveness only says the process serves HTTP; readiness also needs
+	// the database connection.
+	app.get("/healthz", (req, res) => res.json({ status: "ok" }))
+	app.get("/readyz", (req, res) => {
+		const ready = mongoose.connection.readyState === 1
+		return res.status(ready ? 200 : 503).json({ status: ready ? "ready" : "not ready" })
+	})
 
 	// Middlewares
 	app.use(express.json())
@@ -77,7 +93,7 @@ function createApp() {
 	app.use((err, req, res, next) => {
 		const status = err.status || err.statusCode || 500
 		if (status >= 500) {
-			console.error("Unhandled error:", err)
+			logger.error({ err }, "Unhandled error")
 		}
 		if (res.headersSent) {
 			// Too late for a JSON reply; let Express close the connection.

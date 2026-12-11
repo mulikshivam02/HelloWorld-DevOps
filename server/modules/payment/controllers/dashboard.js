@@ -1,6 +1,7 @@
 // GET /api/v1/profile/instructorDashboard (served by the payment module, plan §3).
 const courseService = require("../../course/service")
 const enrollmentService = require("../../enrollment/service")
+const logger = require("../../../lib/logger")
 
 exports.instructorDashboard = async (req, res) => {
   try {
@@ -29,7 +30,7 @@ exports.instructorDashboard = async (req, res) => {
 
     res.status(200).json({ courses: courseData })
   } catch (error) {
-    console.error(error)
+    logger.error({ err: error }, "Request failed")
     res.status(500).json({ message: "Server Error" })
   }
 }

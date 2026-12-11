@@ -6,6 +6,7 @@ const { pipeline } = require("node:stream/promises")
 const { GoogleGenAI, createUserContent, createPartFromUri } = require("@google/genai")
 const courseService = require("../../course/service")
 const enrollmentService = require("../../enrollment/service")
+const logger = require("../../../lib/logger")
 
 const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash-lite"
 const MAX_VIDEO_BYTES = 2 * 1024 * 1024 * 1024
@@ -317,13 +318,13 @@ Return only the markdown study notes.
           await ai.files.delete({ name: uploadedFile.name })
         }
       } catch (cleanupError) {
-        console.log("GEMINI FILE CLEANUP ERROR:", cleanupError.message)
+        logger.warn({ err: cleanupError }, "Could not delete the uploaded Gemini file")
       }
 
       await fsPromises.rm(tempDir, { recursive: true, force: true })
     }
   } catch (error) {
-    console.error("AI VIDEO SUMMARY ERROR:", error)
+    logger.error({ err: error }, "AI video summary failed")
 
     const message =
       error?.message || "Unable to generate an AI summary for this video"

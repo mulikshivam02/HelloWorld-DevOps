@@ -1,6 +1,7 @@
 const Section = require("../models/Section")
 const Course = require("../models/Course")
 const SubSection = require("../models/Subsection")
+const logger = require("../../../lib/logger")
 const {
   assertCourseOwner,
   assertSectionOwner,
@@ -78,7 +79,6 @@ exports.updateSection = async (req, res) => {
         },
       })
       .exec()
-    console.log(course)
     res.status(200).json({
       success: true,
       message: section,
@@ -86,7 +86,7 @@ exports.updateSection = async (req, res) => {
     })
   } catch (error) {
     if (sendOwnershipError(res, error)) return
-    console.error("Error updating section:", error)
+    logger.error({ err: error }, "Error updating section")
     res.status(500).json({
       success: false,
       message: "Internal server error",
@@ -106,7 +106,6 @@ exports.deleteSection = async (req, res) => {
       },
     })
     const section = await Section.findById(sectionId)
-    console.log(sectionId, courseId)
     if (!section) {
       return res.status(404).json({
         success: false,
@@ -135,7 +134,7 @@ exports.deleteSection = async (req, res) => {
     })
   } catch (error) {
     if (sendOwnershipError(res, error)) return
-    console.error("Error deleting section:", error)
+    logger.error({ err: error }, "Error deleting section")
     res.status(500).json({
       success: false,
       message: "Internal server error",

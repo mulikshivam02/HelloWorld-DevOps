@@ -6,6 +6,7 @@ const Section = require("../models/Section")
 const SubSection = require("../models/Subsection")
 const Course = require("../models/Course")
 const enrollmentService = require("../../enrollment/service")
+const logger = require("../../../lib/logger")
 
 exports.updateCourseProgress = async (req, res) => {
   const { courseId, subsectionId } = req.body
@@ -44,7 +45,7 @@ exports.updateCourseProgress = async (req, res) => {
 
     return res.status(200).json({ message: "Course progress updated" })
   } catch (error) {
-    console.error(error)
+    logger.error({ err: error }, "Request failed")
     return res.status(500).json({ error: "Internal server error" })
   }
 }

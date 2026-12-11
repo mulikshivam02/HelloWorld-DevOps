@@ -3,6 +3,7 @@ const courseService = require("../../course/service")
 const crypto = require("crypto")
 const enrollmentService = require("../../enrollment/service")
 const events = require("../../../lib/events")
+const logger = require("../../../lib/logger")
 
 // Razorpay order notes hold at most 256 characters per value; ten 24-character course
 // ids joined by commas fit.
@@ -54,7 +55,7 @@ exports.capturePayment = async (req, res) => {
       total_amount += course.price
     }
   } catch (error) {
-    console.log(error)
+    logger.error({ err: error }, "Request failed")
     return res.status(500).json({ success: false, message: error.message })
   }
 
@@ -73,13 +74,12 @@ exports.capturePayment = async (req, res) => {
   try {
     // Initiate the payment using Razorpay
     const paymentResponse = await instance.orders.create(options)
-    console.log(paymentResponse)
     res.json({
       success: true,
       data: paymentResponse,
     })
   } catch (error) {
-    console.log(error)
+    logger.error({ err: error }, "Request failed")
     res
       .status(500)
       .json({ success: false, message: "Could not initiate order." })

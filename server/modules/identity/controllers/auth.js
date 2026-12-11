@@ -5,6 +5,7 @@ const jwt = require("jsonwebtoken")
 const otpGenerator = require("otp-generator")
 const events = require("../../../lib/events")
 const Profile = require("../models/Profile")
+const logger = require("../../../lib/logger")
 
 const SIGNUP_ACCOUNT_TYPES = ["Student", "Instructor"]
 
@@ -65,7 +66,6 @@ exports.signup = async (req, res) => {
 
     // Find the most recent OTP for the email
     const response = await OTP.find({ email }).sort({ createdAt: -1 }).limit(1)
-    console.log(response)
     if (response.length === 0) {
       // OTP not found for the email
       return res.status(400).json({
@@ -112,7 +112,7 @@ exports.signup = async (req, res) => {
       message: "User registered successfully",
     })
   } catch (error) {
-    console.error(error)
+    logger.error({ err: error }, "Request failed")
     return res.status(500).json({
       success: false,
       message: "User cannot be registered. Please try again.",
@@ -179,7 +179,7 @@ exports.login = async (req, res) => {
       })
     }
   } catch (error) {
-    console.error(error)
+    logger.error({ err: error }, "Request failed")
     // Return 500 Internal Server Error status code with error message
     return res.status(500).json({
       success: false,
@@ -227,7 +227,7 @@ exports.sendotp = async (req, res) => {
       message: `OTP Sent Successfully`,
     })
   } catch (error) {
-    console.log(error.message)
+    logger.error({ err: error }, "Request failed")
     return res.status(500).json({ success: false, error: error.message })
   }
 }
@@ -266,7 +266,7 @@ exports.changePassword = async (req, res) => {
       .json({ success: true, message: "Password updated successfully" })
   } catch (error) {
     // If there's an error updating the password, log the error and return a 500 (Internal Server Error) error
-    console.error("Error occurred while updating password:", error)
+    logger.error({ err: error }, "Error occurred while updating password")
     return res.status(500).json({
       success: false,
       message: "Error occurred while updating password",

@@ -1,4 +1,5 @@
 const nodemailer = require("nodemailer")
+const logger = require("../../../lib/logger")
 
 const mailSender = async (email, title, body) => {
   try {
@@ -17,10 +18,10 @@ const mailSender = async (email, title, body) => {
       subject: `${title}`, // Subject line
       html: `${body}`, // html body
     })
-    console.log(info.response)
     return info
   } catch (error) {
-    console.log(error.message)
+    // As before, a failed send is reported to the caller as a string, not thrown.
+    logger.error({ err: error, subject: title }, "Sending email failed")
     return error.message
   }
 }
