@@ -6,7 +6,7 @@ const Razorpay = require("razorpay")
 const { v2: cloudinary } = require("cloudinary")
 const genai = require("@google/genai")
 
-const User = require("../models/User")
+const User = require("../modules/identity/models/User")
 const { createStudent } = require("./factories")
 
 describe("test harness", () => {

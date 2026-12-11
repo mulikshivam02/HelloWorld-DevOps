@@ -5,8 +5,8 @@ const bcrypt = require("bcrypt")
 const jwt = require("jsonwebtoken")
 const otpGenerator = require("otp-generator")
 
-const User = require("../../models/User")
-const OTP = require("../../models/OTP")
+const User = require("../../modules/identity/models/User")
+const OTP = require("../../modules/identity/models/OTP")
 const { api, bearer, tokenFor, legacyTokenFor, sentMails } = require("../helpers")
 const { PASSWORD, createUser, createStudent, createInstructor, createOtp } = require("../factories")
 

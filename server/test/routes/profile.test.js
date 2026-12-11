@@ -2,10 +2,10 @@
 const path = require("path")
 const { v2: cloudinary } = require("cloudinary")
 
-const User = require("../../models/User")
-const Profile = require("../../models/Profile")
-const Course = require("../../models/Course")
-const CourseProgress = require("../../models/CourseProgress")
+const User = require("../../modules/identity/models/User")
+const Profile = require("../../modules/identity/models/Profile")
+const Course = require("../../modules/course/models/Course")
+const CourseProgress = require("../../modules/enrollment/models/CourseProgress")
 const { api, bearer, eventually } = require("../helpers")
 const { createStudent, createInstructor, createCourse, enroll } = require("../factories")
 

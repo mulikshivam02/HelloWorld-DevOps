@@ -1,9 +1,9 @@
 // Characterization tests for section and subsection routes under /api/v1/course.
 const path = require("path")
 
-const Course = require("../../models/Course")
-const Section = require("../../models/Section")
-const SubSection = require("../../models/Subsection")
+const Course = require("../../modules/course/models/Course")
+const Section = require("../../modules/course/models/Section")
+const SubSection = require("../../modules/course/models/Subsection")
 const { api, bearer } = require("../helpers")
 const { createInstructor, createCourse } = require("../factories")
 

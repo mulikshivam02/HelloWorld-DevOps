@@ -1,16 +1,16 @@
 // Fixture factories. All data is synthetic; never load anything from mongo-backup*.
 const bcrypt = require("bcrypt")
 
-const User = require("../models/User")
-const Profile = require("../models/Profile")
-const Category = require("../models/Category")
-const Course = require("../models/Course")
-const Section = require("../models/Section")
-const SubSection = require("../models/Subsection")
-const CourseProgress = require("../models/CourseProgress")
-const RatingAndReview = require("../models/RatingandReview")
-const Certificate = require("../models/Certificate")
-const OTP = require("../models/OTP")
+const User = require("../modules/identity/models/User")
+const Profile = require("../modules/identity/models/Profile")
+const Category = require("../modules/course/models/Category")
+const Course = require("../modules/course/models/Course")
+const Section = require("../modules/course/models/Section")
+const SubSection = require("../modules/course/models/Subsection")
+const CourseProgress = require("../modules/enrollment/models/CourseProgress")
+const RatingAndReview = require("../modules/review/models/RatingandReview")
+const Certificate = require("../modules/certificate/models/Certificate")
+const OTP = require("../modules/identity/models/OTP")
 
 const PASSWORD = "Passw0rd!"
 let passwordHashPromise

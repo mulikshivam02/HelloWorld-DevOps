@@ -1,6 +1,6 @@
 // Characterization tests for /api/v1/certificate/*.
-const Certificate = require("../../models/Certificate")
-const Course = require("../../models/Course")
+const Certificate = require("../../modules/certificate/models/Certificate")
+const Course = require("../../modules/course/models/Course")
 const { api, bearer } = require("../helpers")
 const {
   createStudent,

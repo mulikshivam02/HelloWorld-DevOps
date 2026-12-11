@@ -6,13 +6,18 @@ const cookieParser = require("cookie-parser")
 const cors = require("cors")
 const fileUpload = require("express-fileupload")
 
-const userRoutes = require("./routes/user")
-const profileRoutes = require("./routes/profile")
-const courseRoutes = require("./routes/Course")
-const paymentRoutes = require("./routes/Payments")
-const contactUsRoute = require("./routes/Contact")
-const certificateRoutes = require("./routes/Certificate")
-const aiRoutes = require("./routes/AI")
+// Routers per module (server/modules/*). Several modules share a public prefix,
+// mirroring how the gateway will split these paths between services (plan §3).
+const identityAuthRoutes = require("./modules/identity/routes/auth")
+const identityProfileRoutes = require("./modules/identity/routes/profile")
+const courseRoutes = require("./modules/course/routes/course")
+const courseProfileRoutes = require("./modules/course/routes/profile")
+const reviewRoutes = require("./modules/review/routes/review")
+const paymentRoutes = require("./modules/payment/routes/payment")
+const paymentProfileRoutes = require("./modules/payment/routes/profile")
+const contactRoutes = require("./modules/notification/routes/contact")
+const certificateRoutes = require("./modules/certificate/routes/certificate")
+const aiRoutes = require("./modules/ai/routes/ai")
 
 // CLIENT_URL is the frontend origin, or a comma-separated list of origins.
 function allowedOrigins() {
@@ -44,11 +49,14 @@ function createApp() {
 	)
 
 	// Setting up routes
-	app.use("/api/v1/auth", userRoutes)
-	app.use("/api/v1/profile", profileRoutes)
+	app.use("/api/v1/auth", identityAuthRoutes)
+	app.use("/api/v1/profile", identityProfileRoutes)
+	app.use("/api/v1/profile", courseProfileRoutes)
+	app.use("/api/v1/profile", paymentProfileRoutes)
 	app.use("/api/v1/course", courseRoutes)
+	app.use("/api/v1/course", reviewRoutes)
 	app.use("/api/v1/payment", paymentRoutes)
-	app.use("/api/v1/reach", contactUsRoute)
+	app.use("/api/v1/reach", contactRoutes)
 	app.use("/api/v1/ai", aiRoutes)
 	app.use("/api/v1/certificate", certificateRoutes)
 

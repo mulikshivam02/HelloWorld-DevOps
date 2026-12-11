@@ -2,9 +2,9 @@
 const crypto = require("crypto")
 const Razorpay = require("razorpay")
 
-const User = require("../../models/User")
-const Course = require("../../models/Course")
-const CourseProgress = require("../../models/CourseProgress")
+const User = require("../../modules/identity/models/User")
+const Course = require("../../modules/course/models/Course")
+const CourseProgress = require("../../modules/enrollment/models/CourseProgress")
 const { api, bearer, sentMails } = require("../helpers")
 const { createStudent, createInstructor, createCourse, enroll } = require("../factories")
 

@@ -2,11 +2,11 @@
 const path = require("path")
 const { v2: cloudinary } = require("cloudinary")
 
-const User = require("../../models/User")
-const Course = require("../../models/Course")
-const Category = require("../../models/Category")
-const Section = require("../../models/Section")
-const SubSection = require("../../models/Subsection")
+const User = require("../../modules/identity/models/User")
+const Course = require("../../modules/course/models/Course")
+const Category = require("../../modules/course/models/Category")
+const Section = require("../../modules/course/models/Section")
+const SubSection = require("../../modules/course/models/Subsection")
 const { api, bearer } = require("../helpers")
 const {
   createStudent,

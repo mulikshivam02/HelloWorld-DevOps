@@ -5,8 +5,8 @@ const dotenv = require("dotenv")
 dotenv.config()
 
 const { createApp } = require("./app")
-const database = require("./config/database")
-const { cloudinaryConnect } = require("./config/cloudinary")
+const database = require("./lib/database")
+const { cloudinaryConnect } = require("./lib/cloudinary")
 
 // Setting up port number
 const PORT = process.env.PORT || 4000

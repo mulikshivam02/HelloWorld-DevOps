@@ -1,5 +1,5 @@
 // Characterization tests for category routes under /api/v1/course.
-const Category = require("../../models/Category")
+const Category = require("../../modules/course/models/Category")
 const { api, bearer } = require("../helpers")
 const {
   createStudent,

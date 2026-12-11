@@ -1,7 +1,7 @@
 // Characterization tests for ratings/reviews and course progress under /api/v1/course.
-const Course = require("../../models/Course")
-const CourseProgress = require("../../models/CourseProgress")
-const SubSection = require("../../models/Subsection")
+const Course = require("../../modules/course/models/Course")
+const CourseProgress = require("../../modules/enrollment/models/CourseProgress")
+const SubSection = require("../../modules/course/models/Subsection")
 const { api, bearer } = require("../helpers")
 const { createStudent, createInstructor, createCourse, createReview, enroll } = require("../factories")
 
