@@ -1,5 +1,5 @@
 const { instance } = require("../razorpay")
-const Course = require("../../course/models/Course")
+const courseService = require("../../course/service")
 const crypto = require("crypto")
 const enrollmentService = require("../../enrollment/service")
 const events = require("../../../lib/events")
@@ -24,12 +24,10 @@ exports.capturePayment = async (req, res) => {
 
   let total_amount = 0
 
-  for (const course_id of courses) {
-    let course
-    try {
-      // Find the course by its ID
-      course = await Course.findById(course_id)
-
+  try {
+    // Prices and status come from the course module, in the requested order
+    const purchaseInfo = await courseService.getPurchaseInfo(courses)
+    for (const course of purchaseInfo) {
       // If the course is not found, return an error
       if (!course) {
         return res
@@ -46,7 +44,7 @@ exports.capturePayment = async (req, res) => {
       }
 
       // Check if the user is already enrolled in the course
-      if (await enrollmentService.isEnrolled(userId, course._id)) {
+      if (await enrollmentService.isEnrolled(userId, course.id)) {
         return res
           .status(200)
           .json({ success: false, message: "Student is already Enrolled" })
@@ -54,10 +52,10 @@ exports.capturePayment = async (req, res) => {
 
       // Add the price of the course to the total amount
       total_amount += course.price
-    } catch (error) {
-      console.log(error)
-      return res.status(500).json({ success: false, message: error.message })
     }
+  } catch (error) {
+    console.log(error)
+    return res.status(500).json({ success: false, message: error.message })
   }
 
   const options = {
@@ -127,8 +125,8 @@ exports.verifyPayment = async (req, res) => {
     return paymentFailed(res)
   }
 
-  const courses = await Course.find({ _id: { $in: courseIds } })
-  if (courses.length !== new Set(courseIds).size) {
+  const courses = await courseService.getPurchaseInfo([...new Set(courseIds)])
+  if (courses.some((course) => !course)) {
     return res.status(404).json({ success: false, message: "Course not found" })
   }
 
@@ -136,7 +134,7 @@ exports.verifyPayment = async (req, res) => {
   // enrollment.created for it (the notification module then sends the enrollment email).
   const newlyEnrolled = await enrollmentService.enroll({
     userId,
-    courseIds: courses.map((course) => String(course._id)),
+    courseIds: courses.map((course) => course.id),
     orderId: razorpay_order_id,
   })
 
@@ -153,9 +151,9 @@ exports.verifyPayment = async (req, res) => {
         currency: order.currency,
         razorpayPaymentId: razorpay_payment_id,
         items: courses.map((course) => ({
-          courseId: String(course._id),
+          courseId: course.id,
           courseName: course.courseName,
-          instructorId: String(course.instructor),
+          instructorId: course.instructorId,
           price: course.price,
         })),
       },

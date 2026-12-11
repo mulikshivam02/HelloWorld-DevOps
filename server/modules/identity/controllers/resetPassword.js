@@ -1,5 +1,6 @@
 const User = require("../models/User")
 const events = require("../../../lib/events")
+const { primaryClientUrl } = require("../../../lib/clientUrl")
 const bcrypt = require("bcrypt")
 const crypto = require("crypto")
 exports.resetPasswordToken = async (req, res) => {
@@ -24,11 +25,7 @@ exports.resetPasswordToken = async (req, res) => {
 
     // The link must point at our own frontend (the first CLIENT_URL origin); it used
     // to be a hardcoded third-party vercel.app URL, which leaked reset tokens there.
-    const clientUrl = (process.env.CLIENT_URL || "http://helloworld.local")
-      .split(",")[0]
-      .trim()
-      .replace(/\/+$/, "")
-    const resetUrl = `${clientUrl}/update-password/${token}`
+    const resetUrl = `${primaryClientUrl()}/update-password/${token}`
 
     // The notification module emails the link
     events.publish("password.reset_requested", { email, resetUrl }, { producer: "identity" })

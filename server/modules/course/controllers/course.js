@@ -2,7 +2,7 @@ const Course = require("../models/Course")
 const Category = require("../models/Category")
 const Section = require("../models/Section")
 const SubSection = require("../models/Subsection")
-const User = require("../../identity/models/User")
+const identityService = require("../../identity/service")
 const { uploadImageToCloudinary } = require("../../../lib/imageUploader")
 const enrollmentService = require("../../enrollment/service")
 const { convertSecondsToDuration } = require("../../../lib/secToDuration")
@@ -62,10 +62,8 @@ exports.createCourse = async (req, res) => {
     if (!status || status === undefined) {
       status = "Draft"
     }
-    // Check if the user is an instructor
-    const instructorDetails = await User.findById(userId, {
-      accountType: "Instructor",
-    })
+    // Check that the instructor's account still exists
+    const instructorDetails = await identityService.getUserContact(userId)
 
     if (!instructorDetails) {
       return res.status(404).json({
@@ -92,7 +90,7 @@ exports.createCourse = async (req, res) => {
     const newCourse = await Course.create({
       courseName,
       courseDescription,
-      instructor: instructorDetails._id,
+      instructor: instructorDetails.id,
       whatYouWillLearn: whatYouWillLearn,
       price,
       tag,

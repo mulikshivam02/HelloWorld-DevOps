@@ -6,7 +6,8 @@
 	"scripts": {
 		"start": "node index.js",
 		"dev": "nodemon index.js",
-		"test": "jest"
+		"test": "jest",
+		"lint": "eslint ."
 	},
 	"keywords": [
 		"HelloWorld-backend"
@@ -38,6 +39,9 @@
 		"razorpay": "^2.8.6"
 	},
 	"devDependencies": {
+		"@eslint/js": "10.0.1",
+		"eslint": "10.14.0",
+		"globals": "17.14.0",
 		"jest": "30.5.2",
 		"mongodb-memory-server": "11.3.0",
 		"nodemon": "^2.0.22",

@@ -1,6 +1,7 @@
 // The enrollment module's public interface. Every "is this student enrolled?" read in
 // the app goes through here (later: GET /internal/enrollments/:userId/:courseId, §5).
 // The enrollment module calls no other module.
+const mongoose = require("mongoose")
 const Enrollment = require("./models/Enrollment")
 const CourseProgress = require("./models/CourseProgress")
 const events = require("../../lib/events")
@@ -42,9 +43,11 @@ exports.listEnrolledCourseIds = async (userId) => {
 exports.countActive = (courseId) => Enrollment.countDocuments({ courseId, status: ACTIVE })
 
 // Map courseId -> number of active enrollments (courses without any are omitted).
+// Accepts ids as strings or ObjectIds (aggregation pipelines are not cast by Mongoose).
 exports.countActiveByCourse = async (courseIds) => {
+  const ids = courseIds.map((id) => new mongoose.Types.ObjectId(String(id)))
   const rows = await Enrollment.aggregate([
-    { $match: { courseId: { $in: courseIds }, status: ACTIVE } },
+    { $match: { courseId: { $in: ids }, status: ACTIVE } },
     { $group: { _id: "$courseId", count: { $sum: 1 } } },
   ])
   return new Map(rows.map((r) => [String(r._id), r.count]))

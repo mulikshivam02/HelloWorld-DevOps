@@ -3,10 +3,11 @@ const crypto = require("crypto")
 const PDFDocument = require("pdfkit")
 const QRCode = require("qrcode")
 
-const Course = require("../../course/models/Course")
+const courseService = require("../../course/service")
 const enrollmentService = require("../../enrollment/service")
+const identityService = require("../../identity/service")
 const Certificate = require("../models/Certificate")
-const User = require("../../identity/models/User")
+const { primaryClientUrl } = require("../../../lib/clientUrl")
 
 const toTitleCase = (str) =>
   str.replace(/\w\S*/g, (w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
@@ -21,9 +22,8 @@ exports.generateCertificate = async (req, res) => {
       return res.status(400).json({ success: false, message: "Course ID is required" })
     }
 
-    const course = await Course.findById(courseId)
-      .populate({ path: "courseContent", populate: { path: "subSection" } })
-      .populate("instructor")
+    // { id, courseName, instructorId, totalLectures } from the course module
+    const course = await courseService.getCourseOutline(courseId)
 
     if (!course) {
       return res.status(404).json({ success: false, message: "Course not found" })
@@ -35,10 +35,7 @@ exports.generateCertificate = async (req, res) => {
       return res.status(403).json({ success: false, message: "You are not enrolled in this course" })
     }
 
-    let totalLectures = 0
-    course.courseContent.forEach((section) => {
-      totalLectures += section.subSection.length
-    })
+    const { totalLectures } = course
 
     if (totalLectures === 0) {
       return res.status(400).json({ success: false, message: "This course has no content" })
@@ -53,27 +50,28 @@ exports.generateCertificate = async (req, res) => {
       })
     }
 
-    const student = await User.findById(userId)
-
     // Reuse an existing certificate/code if one was already issued
     let certificate = await Certificate.findOne({ course: courseId, user: userId })
 
     if (!certificate) {
+      const [student, instructor] = await Promise.all([
+        identityService.getUserContact(userId),
+        identityService.getUserContact(course.instructorId),
+      ])
       const verificationCode = crypto.randomBytes(6).toString("hex").toUpperCase()
       certificate = await Certificate.create({
         course: courseId,
         user: userId,
         studentName: toTitleCase(`${student.firstName} ${student.lastName}`),
         courseName: course.courseName,
-        instructorName: course.instructor
-          ? toTitleCase(`${course.instructor.firstName} ${course.instructor.lastName}`)
+        instructorName: instructor
+          ? toTitleCase(`${instructor.firstName} ${instructor.lastName}`)
           : "",
         verificationCode,
       })
     }
 
-    const clientUrl = process.env.CLIENT_URL || "http://helloworld.local"
-    const verifyUrl = `${clientUrl}/verify-certificate/${certificate.verificationCode}`
+    const verifyUrl = `${primaryClientUrl()}/verify-certificate/${certificate.verificationCode}`
     const qrBuffer = await QRCode.toBuffer(verifyUrl, { width: 200 })
 
     res.setHeader("Content-Type", "application/pdf")

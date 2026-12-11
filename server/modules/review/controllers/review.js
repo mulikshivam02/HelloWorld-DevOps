@@ -1,5 +1,5 @@
 const RatingAndReview = require("../models/RatingandReview")
-const Course = require("../../course/models/Course")
+const courseService = require("../../course/service")
 const enrollmentService = require("../../enrollment/service")
 const mongoose = require("mongoose")
 
@@ -38,12 +38,8 @@ exports.createRating = async (req, res) => {
       user: userId,
     })
 
-    // Add the rating and review to the course
-    await Course.findByIdAndUpdate(courseId, {
-      $push: {
-        ratingAndReviews: ratingReview,
-      },
-    })
+    // Keep the course's legacy review list in step (removed in Phase 4a)
+    await courseService.addLegacyReviewRef(courseId, ratingReview._id)
 
     return res.status(201).json({
       success: true,

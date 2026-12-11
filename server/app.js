@@ -25,13 +25,7 @@ require("./modules/notification/listeners")
 require("./modules/enrollment/listeners")
 require("./modules/course/listeners")
 
-// CLIENT_URL is the frontend origin, or a comma-separated list of origins.
-function allowedOrigins() {
-	return (process.env.CLIENT_URL || "")
-		.split(",")
-		.map((origin) => origin.trim().replace(/\/+$/, ""))
-		.filter(Boolean)
-}
+const { clientOrigins } = require("./lib/clientUrl")
 
 function createApp() {
 	const app = express()
@@ -43,7 +37,8 @@ function createApp() {
 	// (origin "*" together with credentials let any site make credentialed requests.)
 	app.use(
 		cors({
-			origin: allowedOrigins(),
+			// CLIENT_URL: the frontend origin, or a comma-separated list of origins
+			origin: clientOrigins(),
 			credentials: true,
 		})
 	)
@@ -74,9 +69,9 @@ function createApp() {
 		})
 	})
 
-	// Last-resort error handler: an error thrown in a route (see utils/asyncHandler) or
+	// Last-resort error handler: an error thrown in a route (see lib/asyncHandler) or
 	// by a body parser becomes a JSON response instead of crashing the process.
-	// eslint-disable-next-line no-unused-vars
+	// (Express recognises error handlers by their four parameters.)
 	app.use((err, req, res, next) => {
 		const status = err.status || err.statusCode || 500
 		if (status >= 500) {

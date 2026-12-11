@@ -26,6 +26,10 @@ jobs:
           key: mongodb-binaries-${{ runner.os }}-${{ hashFiles('server/package.json') }}
       - run: npm ci
         working-directory: server
+      # Lint includes the module-boundary rules (no cross-module model imports, email
+      # only from the notification module).
+      - run: npm run lint
+        working-directory: server
       - run: npm test
         working-directory: server
 

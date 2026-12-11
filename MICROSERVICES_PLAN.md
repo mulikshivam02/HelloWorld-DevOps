@@ -247,7 +247,7 @@ Effort figures are rough, for one developer.
       ownership checks on section/subsection/`editCourse`, JWT payload `accountType`, role middleware reads the token (no DB lookup), drop `email` from `getReviews`,
       CORS origin = `CLIENT_URL`.
 - [x] Payment fixes 6–7: a single response path, idempotent enrollment, `sendPaymentSuccessEmail` responds.
-- [ ] Restructure into `server/modules/{identity,course,enrollment,payment,review,certificate,ai,notification}`, each with
+- [x] Restructure into `server/modules/{identity,course,enrollment,payment,review,certificate,ai,notification}`, each with
       `routes/ controllers/ models/ service.js`. Cross-module access goes **only** through the other module's `service.js`.
       Enforce with ESLint `no-restricted-imports` (no importing another module's `models/`).
 - [x] **Introduce the `enrollments` collection now** (enrollment module), backfilled from `Course.studentsEnroled ∪ User.courses`

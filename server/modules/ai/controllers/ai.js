@@ -4,9 +4,7 @@ const os = require("node:os")
 const path = require("node:path")
 const { pipeline } = require("node:stream/promises")
 const { GoogleGenAI, createUserContent, createPartFromUri } = require("@google/genai")
-const Course = require("../../course/models/Course")
-const Section = require("../../course/models/Section")
-const SubSection = require("../../course/models/Subsection")
+const courseService = require("../../course/service")
 const enrollmentService = require("../../enrollment/service")
 
 const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash-lite"
@@ -123,12 +121,10 @@ exports.summarizeVideo = async (req, res) => {
       })
     }
 
-    const [course, subSection] = await Promise.all([
-      Course.findById(courseId).select("courseName courseContent"),
-      SubSection.findById(subSectionId).select("title description videoUrl"),
-    ])
+    // { courseName, belongsToCourse, title, description, videoUrl } from the course module
+    const lecture = await courseService.getLectureForCourse(courseId, subSectionId)
 
-    if (!course || !subSection) {
+    if (!lecture) {
       return res.status(404).json({
         success: false,
         message: "Course or lecture not found",
@@ -142,12 +138,7 @@ exports.summarizeVideo = async (req, res) => {
       })
     }
 
-    const section = await Section.findOne({
-      _id: { $in: course.courseContent },
-      subSection: subSectionId,
-    }).select("_id")
-
-    if (!section || !subSection.videoUrl) {
+    if (!lecture.belongsToCourse || !lecture.videoUrl) {
       return res.status(404).json({
         success: false,
         message: "Lecture video not found for this course",
@@ -156,7 +147,7 @@ exports.summarizeVideo = async (req, res) => {
 
     const ai = getGeminiClient()
     const { filePath, tempDir, contentType } = await downloadVideo(
-      subSection.videoUrl
+      lecture.videoUrl
     )
 
     let uploadedFile = null
@@ -195,9 +186,9 @@ The additional definitions and explanations must support the video's content, no
 Use simple and clear language suitable for a university student who is learning the topic for the first time.
 
 Lecture metadata:
-Course: ${course.courseName}
-Lecture title: ${subSection.title}
-Lecture description: ${subSection.description || "Not provided"}
+Course: ${lecture.courseName}
+Lecture title: ${lecture.title}
+Lecture description: ${lecture.description || "Not provided"}
 
 Create the study note using the following structure:
 

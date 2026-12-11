@@ -8,7 +8,7 @@ const {
   verifyPayment,
   sendPaymentSuccessEmail,
 } = require("../controllers/payments")
-const { auth, isInstructor, isStudent, isAdmin } = require("../../../lib/auth")
+const { auth, isStudent } = require("../../../lib/auth")
 router.post("/capturePayment", auth, isStudent, wrap(capturePayment))
 router.post("/verifyPayment", auth, isStudent, wrap(verifyPayment))
 router.post(
