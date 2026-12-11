@@ -258,7 +258,7 @@ Effort figures are rough, for one developer.
 - [x] In-process event bus (`server/lib/events.js`): every `mailSender` call moves into notification module listeners.
       Remove the OTP pre-save email hook; emit `otp.requested` explicitly.
 - [x] `/healthz`, `/readyz`, pino logs with request id; update the k8s probes.
-- [ ] Repo hygiene: `.gitignore` `mongo-backup*/` and `*.env` variants; `git rm --cached` the mongo backups. (Terraform files are deleted in Phase 1.)
+- [x] Repo hygiene: `.gitignore` `mongo-backup*/` and `*.env` variants; `git rm --cached` the mongo backups. (Terraform files are deleted in Phase 1.)
       **Do not rewrite history.** Write the purge and rotation steps into `docs/SECURITY_FOLLOWUPS.md` for the owner.
 - **Exit:** all tests green in CI; the app works end to end on kind; no cross-module model imports; no email sent from controllers or models.
 
