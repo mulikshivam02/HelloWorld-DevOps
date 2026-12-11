@@ -1,7 +1,6 @@
 const Profile = require("../models/Profile")
-const CourseProgress = require("../../enrollment/models/CourseProgress")
-const Course = require("../../course/models/Course")
 const User = require("../models/User")
+const events = require("../../../lib/events")
 const { uploadImageToCloudinary } = require("../../../lib/imageUploader")
 const mongoose = require("mongoose")
 // Method for updating a profile
@@ -70,20 +69,18 @@ exports.deleteAccount = async (req, res) => {
     await Profile.findByIdAndDelete({
       _id: new mongoose.Types.ObjectId(user.additionalDetails),
     })
-    for (const courseId of user.courses) {
-      await Course.findByIdAndUpdate(
-        courseId,
-        { $pull: { studentsEnroled: id } },
-        { new: true }
-      )
-    }
     // Now Delete User
     await User.findByIdAndDelete({ _id: id })
+    // Other modules clean up their own data (enrollments, progress, course rosters)
+    events.publish(
+      "user.deleted",
+      { userId: String(id), accountType: user.accountType },
+      { producer: "identity" }
+    )
     res.status(200).json({
       success: true,
       message: "User deleted successfully",
     })
-    await CourseProgress.deleteMany({ userId: id })
   } catch (error) {
     console.log(error)
     res

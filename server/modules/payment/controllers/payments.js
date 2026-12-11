@@ -2,13 +2,9 @@ const { instance } = require("../razorpay")
 const Course = require("../../course/models/Course")
 const crypto = require("crypto")
 const User = require("../../identity/models/User")
-const mailSender = require("../../notification/mail/mailSender")
 const mongoose = require("mongoose")
-const {
-  courseEnrollmentEmail,
-} = require("../../notification/mail/templates/courseEnrollmentEmail")
-const { paymentSuccessEmail } = require("../../notification/mail/templates/paymentSuccessEmail")
 const CourseProgress = require("../../enrollment/models/CourseProgress")
+const events = require("../../../lib/events")
 
 // Razorpay order notes hold at most 256 characters per value; ten 24-character course
 // ids joined by commas fit.
@@ -141,15 +137,36 @@ exports.verifyPayment = async (req, res) => {
 
   const newlyEnrolled = await enrollStudents(courses, userId)
 
-  // Replaying a verification enrolls nobody new and sends no more email.
+  // The notification module sends one enrollment email per new course and one receipt.
+  // Replaying a verification enrolls nobody new and publishes nothing, so it sends no
+  // more email. (Until there is an Order record, Phase 4b, "first enrollment" is how a
+  // captured payment is told apart from a replay.)
   if (newlyEnrolled.length > 0) {
-    await sendEnrollmentEmails({
-      userId,
-      courses: newlyEnrolled,
-      amount: order.amount / 100,
-      orderId: razorpay_order_id,
-      paymentId: razorpay_payment_id,
-    })
+    for (const course of newlyEnrolled) {
+      // Published here until enrollment moves into the enrollment module (next commit).
+      events.publish(
+        "enrollment.created",
+        { userId: String(userId), courseId: String(course._id), orderId: razorpay_order_id },
+        { producer: "payment" }
+      )
+    }
+    events.publish(
+      "payment.captured",
+      {
+        orderId: razorpay_order_id,
+        userId: String(userId),
+        amount: order.amount,
+        currency: order.currency,
+        razorpayPaymentId: razorpay_payment_id,
+        items: courses.map((course) => ({
+          courseId: String(course._id),
+          courseName: course.courseName,
+          instructorId: String(course.instructor),
+          price: course.price,
+        })),
+      },
+      { producer: "payment" }
+    )
   }
 
   return res.status(200).json({ success: true, message: "Payment Verified" })
@@ -197,23 +214,4 @@ const enrollStudents = async (courses, userId) => {
     if (modifiedCount === 1) newlyEnrolled.push(course)
   }
   return newlyEnrolled
-}
-
-// One enrollment email per new course, plus one payment receipt.
-async function sendEnrollmentEmails({ userId, courses, amount, orderId, paymentId }) {
-  const student = await User.findById(userId)
-  if (!student) return
-  const name = `${student.firstName} ${student.lastName}`
-  for (const course of courses) {
-    await mailSender(
-      student.email,
-      `Successfully Enrolled into ${course.courseName}`,
-      courseEnrollmentEmail(course.courseName, name)
-    )
-  }
-  await mailSender(
-    student.email,
-    `Payment Received`,
-    paymentSuccessEmail(name, amount, orderId, paymentId)
-  )
 }

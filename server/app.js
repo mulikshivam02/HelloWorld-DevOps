@@ -19,6 +19,12 @@ const contactRoutes = require("./modules/notification/routes/contact")
 const certificateRoutes = require("./modules/certificate/routes/certificate")
 const aiRoutes = require("./modules/ai/routes/ai")
 
+// Event listeners (lib/events): modules react to each other's events instead of
+// calling into each other's data. Requiring a listeners file registers it once.
+require("./modules/notification/listeners")
+require("./modules/enrollment/listeners")
+require("./modules/course/listeners")
+
 // CLIENT_URL is the frontend origin, or a comma-separated list of origins.
 function allowedOrigins() {
 	return (process.env.CLIENT_URL || "")

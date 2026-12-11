@@ -1,16 +1,16 @@
-const { contactUsEmail } = require("../mail/templates/contactFormRes")
-const mailSender = require("../mail/mailSender")
+const notify = require("../service")
 
 exports.contactUsController = async (req, res) => {
   const { email, firstname, lastname, message, phoneNo, countrycode } = req.body
-  console.log(req.body)
   try {
-    const emailRes = await mailSender(
+    await notify.sendContactConfirmation({
       email,
-      "Your Data send successfully",
-      contactUsEmail(email, firstname, lastname, message, phoneNo, countrycode)
-    )
-    console.log("Email Res ", emailRes)
+      firstname,
+      lastname,
+      message,
+      phoneNo,
+      countrycode,
+    })
     return res.json({
       success: true,
       message: "Email send successfully",

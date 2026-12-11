@@ -6,7 +6,7 @@ const User = require("../../modules/identity/models/User")
 const Profile = require("../../modules/identity/models/Profile")
 const Course = require("../../modules/course/models/Course")
 const CourseProgress = require("../../modules/enrollment/models/CourseProgress")
-const { api, bearer, eventually } = require("../helpers")
+const { api, bearer, flushEvents } = require("../helpers")
 const { createStudent, createInstructor, createCourse, enroll } = require("../factories")
 
 const PNG = path.join(__dirname, "..", "fixtures", "pixel.png")
@@ -183,10 +183,10 @@ describe("DELETE /api/v1/profile/deleteProfile", () => {
     expect(res.body).toEqual({ success: true, message: "User deleted successfully" })
     expect(await User.findById(student._id)).toBeNull()
     expect(await Profile.findById(student.additionalDetails)).toBeNull()
+    // Other modules clean up in their user.deleted listeners, after the response.
+    await flushEvents()
     expect((await Course.findById(course._id)).studentsEnroled).toHaveLength(0)
-    await eventually(async () => {
-      expect(await CourseProgress.countDocuments({ userId: student._id })).toBe(0)
-    })
+    expect(await CourseProgress.countDocuments({ userId: student._id })).toBe(0)
   })
 
   it("404 when the user no longer exists", async () => {

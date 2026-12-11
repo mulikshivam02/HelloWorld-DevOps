@@ -1,5 +1,5 @@
 const User = require("../models/User")
-const mailSender = require("../../notification/mail/mailSender")
+const events = require("../../../lib/events")
 const bcrypt = require("bcrypt")
 const crypto = require("crypto")
 exports.resetPasswordToken = async (req, res) => {
@@ -14,15 +14,13 @@ exports.resetPasswordToken = async (req, res) => {
     }
     const token = crypto.randomBytes(20).toString("hex")
 
-    const updatedDetails = await User.findOneAndUpdate(
+    await User.findOneAndUpdate(
       { email: email },
       {
         token: token,
         resetPasswordExpires: Date.now() + 3600000,
-      },
-      { new: true }
+      }
     )
-    console.log("DETAILS", updatedDetails)
 
     // The link must point at our own frontend (the first CLIENT_URL origin); it used
     // to be a hardcoded third-party vercel.app URL, which leaked reset tokens there.
@@ -30,13 +28,10 @@ exports.resetPasswordToken = async (req, res) => {
       .split(",")[0]
       .trim()
       .replace(/\/+$/, "")
-    const url = `${clientUrl}/update-password/${token}`
+    const resetUrl = `${clientUrl}/update-password/${token}`
 
-    await mailSender(
-      email,
-      "Password Reset",
-      `Your Link for email verification is ${url}. Please click this url to reset your password.`
-    )
+    // The notification module emails the link
+    events.publish("password.reset_requested", { email, resetUrl }, { producer: "identity" })
 
     res.json({
       success: true,

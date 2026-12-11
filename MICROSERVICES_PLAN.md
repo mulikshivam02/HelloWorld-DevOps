@@ -255,7 +255,7 @@ Effort figures are rough, for one developer.
       Stop reading and writing `User.courses` / `User.courseProgress` (leave the data in place until Phase 5). Keep writing `Course.studentsEnroled` for now.
 - [ ] Expand fields: add `enrolledCount`, `ratingAvg`, `ratingCount` to course responses; add `GET /api/v1/enrollment/me/:courseId`.
       Ship the frontend changes from §8 except the payment polling and AI polling.
-- [ ] In-process event bus (`server/lib/events.js`): every `mailSender` call moves into notification module listeners.
+- [x] In-process event bus (`server/lib/events.js`): every `mailSender` call moves into notification module listeners.
       Remove the OTP pre-save email hook; emit `otp.requested` explicitly.
 - [ ] `/healthz`, `/readyz`, pino logs with request id; update the k8s probes.
 - [ ] Repo hygiene: `.gitignore` `mongo-backup*/` and `*.env` variants; `git rm --cached` the mongo backups. (Terraform files are deleted in Phase 1.)

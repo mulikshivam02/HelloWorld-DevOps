@@ -3,6 +3,7 @@ const request = require("supertest")
 const nodemailer = require("nodemailer")
 
 const { createApp } = require("../app")
+const events = require("../lib/events")
 
 const app = createApp()
 
@@ -26,8 +27,12 @@ const bearer = (user) => ({ Authorization: `Bearer ${tokenFor(user)}` })
 
 const api = () => request(app)
 
-// Messages "sent" through the nodemailer test double.
+// Waits for every in-process event listener to finish (they run after the response).
+const flushEvents = () => events.flush()
+
+// Messages "sent" through the nodemailer test double, once all listeners are done.
 async function sentMails() {
+  await flushEvents()
   return [...nodemailer.__sent]
 }
 
@@ -47,4 +52,14 @@ async function eventually(assertion, { timeout = 2000, interval = 20 } = {}) {
   }
 }
 
-module.exports = { app, api, tokenFor, legacyTokenFor, bearer, sentMails, json, eventually }
+module.exports = {
+  app,
+  api,
+  tokenFor,
+  legacyTokenFor,
+  bearer,
+  sentMails,
+  flushEvents,
+  json,
+  eventually,
+}

@@ -3,8 +3,7 @@ const User = require("../models/User")
 const OTP = require("../models/OTP")
 const jwt = require("jsonwebtoken")
 const otpGenerator = require("otp-generator")
-const mailSender = require("../../notification/mail/mailSender")
-const { passwordUpdated } = require("../../notification/mail/templates/passwordUpdate")
+const events = require("../../../lib/events")
 const Profile = require("../models/Profile")
 
 const SIGNUP_ACCOUNT_TYPES = ["Student", "Instructor"]
@@ -220,7 +219,9 @@ exports.sendotp = async (req, res) => {
       otp = generateOtp()
     }
     await OTP.create({ email, otp })
-    // The OTP goes only to the user's inbox, never into the response or logs.
+    // The notification module emails the OTP. It goes only to the user's inbox,
+    // never into the response or logs.
+    events.publish("otp.requested", { email, otp }, { producer: "identity" })
     res.status(200).json({
       success: true,
       message: `OTP Sent Successfully`,
@@ -254,32 +255,10 @@ exports.changePassword = async (req, res) => {
 
     // Update password
     const encryptedPassword = await bcrypt.hash(newPassword, 10)
-    const updatedUserDetails = await User.findByIdAndUpdate(
-      req.user.id,
-      { password: encryptedPassword },
-      { new: true }
-    )
+    await User.findByIdAndUpdate(req.user.id, { password: encryptedPassword })
 
-    // Send notification email
-    try {
-      const emailResponse = await mailSender(
-        updatedUserDetails.email,
-        "Password for your account has been updated",
-        passwordUpdated(
-          updatedUserDetails.email,
-          `Password updated successfully for ${updatedUserDetails.firstName} ${updatedUserDetails.lastName}`
-        )
-      )
-      console.log("Email sent successfully:", emailResponse.response)
-    } catch (error) {
-      // If there's an error sending the email, log the error and return a 500 (Internal Server Error) error
-      console.error("Error occurred while sending email:", error)
-      return res.status(500).json({
-        success: false,
-        message: "Error occurred while sending email",
-        error: error.message,
-      })
-    }
+    // The notification module emails the user about the change
+    events.publish("password.changed", { userId: String(req.user.id) }, { producer: "identity" })
 
     // Return success response
     return res

@@ -142,14 +142,16 @@ describe("POST /api/v1/payment/verifyPayment", () => {
     expect(user.courseProgress).toHaveLength(1)
     expect(await CourseProgress.countDocuments({ userId: student._id, courseID: course._id })).toBe(1)
 
+    // Emails are sent by independent listeners, so their order is not guaranteed.
     const mails = await sentMails()
-    expect(mails).toEqual([
-      expect.objectContaining({ to: student.email, subject: `Successfully Enrolled into ${course.courseName}` }),
-      expect.objectContaining({ to: student.email, subject: "Payment Received" }),
-    ])
+    expect(mails).toHaveLength(2)
+    const enrolledMail = mails.find((m) => m.subject === `Successfully Enrolled into ${course.courseName}`)
+    const receipt = mails.find((m) => m.subject === "Payment Received")
+    expect(enrolledMail).toMatchObject({ to: student.email })
+    expect(receipt).toMatchObject({ to: student.email })
     // The receipt amount comes from the Razorpay order (in paise), not from the client.
-    expect(mails[1].html).toContain("499")
-    expect(mails[1].html).toContain(order.id)
+    expect(receipt.html).toContain("499")
+    expect(receipt.html).toContain(order.id)
   })
 
   it("200 success:false when a field is missing", async () => {
