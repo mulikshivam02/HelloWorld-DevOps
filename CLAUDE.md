@@ -34,7 +34,12 @@ keep its checklists updated as work lands.
 
 ## Useful commands (update as the repo changes)
 - Local stack: `docker compose up --build`
-- Tests: `npm test --workspaces` (Phase 1+), `cd server && npm test` (Phase 0)
+- Tests: `npm test --workspaces` (Phase 1+), `cd server && npm test` (Phase 0). Backend tests run against an in-memory
+  MongoDB replica set and test doubles for nodemailer, Cloudinary, Razorpay and Gemini (`server/__mocks__`); they never reach real services.
+- Backend lint (includes the module-boundary rules): `cd server && npm run lint`
+- Frontend tests: `CI=true npm test -- --watchAll=false` (repo root)
+- Phase 0 data migration: `node scripts/migrations/phase-0-enrollments.js --dry-run` with `MONGODB_URL` set
+  (runbook: `docs/runbooks/phase-0-enrollments.md`)
 - Cluster rebuild: `./rebuild.ps1`
 - ArgoCD UI: `kubectl -n argocd port-forward svc/argocd-server 8080:443`
 - Mongo: `kubectl port-forward -n helloworld svc/mongodb 27018:27017` (changes in Phase 1 with MCK)

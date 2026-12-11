@@ -47,6 +47,19 @@ Status legend for checklists: `[ ]` not started, `[~]` in progress, `[x]` done. 
     `mongo-backup-kind/**` (contain real user data). The Grafana admin password defaults to `admin123` in `variables.tf`.
     The mongo backups are untracked in Phase 0. The `terraform/` folder is deleted with Terraform in Phase 1. Purging history is owner-only (§11).
 
+Found while writing the Phase 0 characterization tests (all fixed in Phase 0):
+
+11. `getAllCourses` / `getCourseDetails` (public) populated the whole instructor user: email, bcrypt hash and the password-reset
+    `token`, which allowed taking over instructor accounts. Profile PII (phone, gender, birth date) was public too.
+12. `POST /auth/sendotp` returned the OTP in its response, and its collision loop (`while (result)`) never regenerated, so a
+    collision blocked the process forever.
+13. Signup accepted `accountType: "Admin"` from the request body.
+14. The password-reset link pointed at a hardcoded third-party `vercel.app` domain.
+15. `updateCourseProgress` accepted lectures from other courses, which could unlock a certificate without finishing the course.
+16. `verifyPayment` enrolled whatever `courses` the client sent (the signature covers only `order_id|payment_id`), so a student
+    could pay for a cheap course and enroll in an expensive one. Errors thrown outside a handler's try/catch crashed the process
+    (Express 4 does not catch async errors).
+
 ---
 
 ## 2. Final decisions
@@ -159,8 +172,15 @@ A failed lookup is retried through the retry queue.
 | enrollment | `GET /internal/enrollments/:userId/:courseId` → `{ enrolled, completed, completedCount, totalLectures, completedVideos[] }` | course (`getFullCourseDetails`), review, certificate, ai-summary, payment |
 
 Dependency direction (sync): payment → course, enrollment; course → enrollment; review → enrollment, identity;
-certificate → enrollment, course, identity; ai-summary → enrollment, course; notification → identity.
+certificate → enrollment, course, identity; ai-summary → enrollment, course; notification → identity, course.
 **enrollment makes no sync calls** (it uses `course_projection`). There are no cycles. Keep it that way.
+
+Additions found in Phase 0 (the modular monolith already follows them):
+- notification → course: the enrollment email needs the course name, and `enrollment.created` carries only ids
+  (`POST /internal/courses/batch` once extracted).
+- course → identity: `createCourse` checks that the instructor account exists (`GET /internal/users/:id`).
+- review → course is **temporary**: `addLegacyReviewRef` keeps `Course.ratingAndReviews` in step and goes away in Phase 4a,
+  when that field is dropped.
 
 ---
 
@@ -168,7 +188,7 @@ certificate → enrollment, course, identity; ai-summary → enrollment, course;
 
 | Endpoint | Service | Purpose |
 |---|---|---|
-| `GET /api/v1/enrollment/me/:courseId` → `{ enrolled, completedVideos[] }` | enrollment (monolith until Phase 4) | Replaces `course.studentsEnroled.includes(user._id)` in the frontend |
+| `GET /api/v1/enrollment/me/:courseId` → `{ success, data: { enrolled, completedVideos[] } }` (house `{ success, data }` wrapper; 400 for a malformed id) | enrollment (monolith until Phase 4) | Replaces `course.studentsEnroled.includes(user._id)` in the frontend |
 | `POST /api/v1/payment/webhook/razorpay` | payment | Razorpay `payment.captured` / `order.paid`. Verify `X-Razorpay-Signature` with `RAZORPAY_WEBHOOK_SECRET` on the **raw** body; idempotent on `razorpayOrderId` |
 | `POST /api/v1/ai/summarize-video` (existing path, new semantics) | ai-summary | Cache hit → `200 { success, data: { summary } }` (same shape as today). Miss → `202 { success, data: { jobId } }` |
 | `GET /api/v1/ai/jobs/:jobId` | ai-summary | `{ status, summary? , error? }` for polling |
@@ -262,7 +282,25 @@ Effort figures are rough, for one developer.
       **Do not rewrite history.** Write the purge and rotation steps into `docs/SECURITY_FOLLOWUPS.md` for the owner.
 - **Exit:** all tests green in CI; the app works end to end on kind; no cross-module model imports; no email sent from controllers or models.
 
+**Phase 0 notes (as built):**
+- Also fixed, with tests (§1 items 11–16 below): the public instructor document leak, the OTP in the `sendotp` response and its
+  collision loop, Admin self-signup, the reset link domain, lectures from other courses counting as progress, `verifyPayment`
+  enrolling the client-supplied course list (courses are now read from the Razorpay order notes; max 10 per order), and async
+  handler errors crashing the process.
+- The module boundary rule is ESLint `no-restricted-syntax` on `require()` (the server is CommonJS; core `no-restricted-imports`
+  only sees `import`). `test/architecture.test.js` checks that it fires.
+- `getEnrolledCourses` and `updateCourseProgress` compose course content with enrollment data, so they live in the **course**
+  module until enrollment has `course_projection` (Phase 4b). This keeps the enrollment module free of calls to course (§5).
+- The payment receipt email is sent once, on a successful `verifyPayment` (`payment.captured`, amount from the order);
+  `sendPaymentSuccessEmail` only validates and responds.
+- Phase 0 code uses no Mongo transactions: kind still runs a standalone `mongo:6` until Phase 1. Idempotency comes from unique
+  indexes and upserts.
+- The `apps/web/nginx.conf` row of §8 is left for Phase 1 (it depends on the gateway).
+- Data migration runbook: `docs/runbooks/phase-0-enrollments.md`. Owner follow-ups: `docs/SECURITY_FOLLOWUPS.md`.
+
 ### Phase 1: Platform (1–2 weeks) · branch `phase-1-platform`
+- [ ] Tests: move the mongodb-memory-server binary from 6.0.x (matches today's `mongo:6`) to 8.0.x and Mongoose 7 → 8 together with the MCK migration.
+- [ ] CI rewrite: keep "PR builds push only `:<sha>`, never `:latest`" (added in Phase 0) and the `npm run lint` + test steps.
 - [ ] Monorepo: `git mv` the frontend → `apps/web`, `server/` → `services/monolith`; root `package.json` with workspaces; fix Dockerfile contexts and CI paths.
 - [ ] `packages/common` and `packages/contracts` per §7, with unit tests. The monolith adopts `common` (app factory, logger, auth, health, metrics, otel).
 - [ ] Helm chart `deploy/charts/service` + `deploy/services/{monolith,web}/values.yaml`; ApplicationSet replaces `argocd/application.yaml`; delete `k8s/` once it's replaced.
