@@ -110,7 +110,7 @@ export default function Instructor() {
                     </p>
                     <div className="mt-1 flex items-center space-x-2">
                       <p className="text-xs font-medium text-richblack-300">
-                        {course.studentsEnroled.length} students
+                        {course.enrolledCount ?? 0} students
                       </p>
                       <p className="text-xs font-medium text-richblack-300">
                         |

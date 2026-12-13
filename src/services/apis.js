@@ -24,6 +24,12 @@ export const studentEndpoints = {
   SEND_PAYMENT_SUCCESS_EMAIL_API: BASE_URL + "/payment/sendPaymentSuccessEmail",
 }
 
+// ENROLLMENT ENDPOINTS
+export const enrollmentEndpoints = {
+  // GET `${ENROLLMENT_STATUS_API}/${courseId}` -> { enrolled, completedVideos }
+  ENROLLMENT_STATUS_API: BASE_URL + "/enrollment/me",
+}
+
 // COURSE ENDPOINTS
 export const courseEndpoints = {
   GET_ALL_COURSE_API: BASE_URL + "/course/getAllCourses",
