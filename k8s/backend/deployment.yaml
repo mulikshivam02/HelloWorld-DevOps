@@ -17,7 +17,7 @@ spec:
     spec:
       containers:
         - name: backend
-          image: ghcr.io/mulikshivam02/helloworld-devops/backend:e906a453587d27a469bd49a4689aac0444400215
+          image: ghcr.io/mulikshivam02/helloworld-devops/backend:c2a2c2fce079a9bbfadfb9780fbcf1eddda1c7ed
           ports:
             - containerPort: 4000
           envFrom:
